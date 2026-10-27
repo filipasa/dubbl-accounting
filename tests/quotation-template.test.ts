@@ -158,3 +158,43 @@ test("renderInvoicePdf renders Quote with multi-line description, shortDescripti
   assert.ok(pdfBuffer instanceof ArrayBuffer, "Should return an ArrayBuffer");
   assert.ok(pdfBuffer.byteLength > 1000, "PDF buffer should contain valid bytes");
 });
+
+test("generateQuoteHtml displays custom input notes even when template has default notes", () => {
+  const quoteWithNotes = {
+    ...sampleQuote,
+    notes: "Each Door Set Includes: 56mm thickness Door Leaf, Concealed Hinges.\nLead Time 4-6 Weeks.",
+  };
+
+  const html = generateQuoteHtml(quoteWithNotes, sampleOrg, template);
+
+  assert.ok(
+    html.includes("Each Door Set Includes: 56mm thickness Door Leaf"),
+    "Should render custom input notes in quotation HTML"
+  );
+  assert.ok(
+    html.includes("Lead Time 4-6 Weeks"),
+    "Should render multi-line input notes in quotation HTML"
+  );
+  assert.ok(
+    html.includes("This quotation is valid for 15 days from the issue date."),
+    "Should also include template validity notes when not conflicting"
+  );
+});
+
+test("generateQuoteHtml does not duplicate validity notice when input notes already specify validity", () => {
+  const quoteWithCustomValidity = {
+    ...sampleQuote,
+    notes: "Lead time 2 weeks. This quotation is valid for 30 days from the issue date.",
+  };
+
+  const html = generateQuoteHtml(quoteWithCustomValidity, sampleOrg, template);
+
+  assert.ok(
+    html.includes("Lead time 2 weeks. This quotation is valid for 30 days from the issue date."),
+    "Should render custom validity"
+  );
+  assert.ok(
+    !html.includes("This quotation is valid for 15 days"),
+    "Should not duplicate the 15-day template validity note when quote has custom validity"
+  );
+});

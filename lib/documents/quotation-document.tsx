@@ -364,10 +364,25 @@ export function QuotationDocument({
   const bankDetailsText = template.bankDetails
     ? replacePlaceholders(template.bankDetails, vars)
     : null;
-  const rawNotes = template.notes || inv.notes
-    ? replacePlaceholders(template.notes || inv.notes || "", vars)
-    : null;
-  const notesText = stripBotMentions(rawNotes);
+  const docNotes = stripBotMentions(inv.notes ? replacePlaceholders(inv.notes, vars) : null);
+  const tmplNotes = stripBotMentions(template.notes ? replacePlaceholders(template.notes, vars) : null);
+
+  let notesText: string | null = null;
+  if (docNotes && tmplNotes) {
+    const docLower = docNotes.toLowerCase();
+    const tmplLower = tmplNotes.toLowerCase();
+    if (
+      docLower.includes(tmplLower) ||
+      ((tmplLower.includes("valid for") || tmplLower.includes("valid until")) &&
+       (docLower.includes("valid for") || docLower.includes("valid until")))
+    ) {
+      notesText = docNotes;
+    } else {
+      notesText = `${docNotes}\n\n${tmplNotes}`;
+    }
+  } else {
+    notesText = docNotes || tmplNotes || null;
+  }
   const footerText = template.footerHtml
     ? replacePlaceholders(template.footerHtml, vars).replace(/<[^>]*>/g, "")
     : null;

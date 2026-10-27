@@ -405,6 +405,35 @@ export default function QuoteDetailPage() {
         })()}
       </div>
 
+      {/* Details (Reference & Notes & Dates) */}
+      <div className="rounded-lg border bg-card p-5">
+        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground mb-3">
+          Details
+        </p>
+        <div className="space-y-3">
+          {q.reference && (
+            <div>
+              <p className="text-[11px] text-muted-foreground">Reference</p>
+              <p className="text-sm font-medium mt-0.5">{q.reference}</p>
+            </div>
+          )}
+          {q.notes ? (
+            <div>
+              <p className="text-[11px] text-muted-foreground">Notes</p>
+              <p className="text-sm mt-0.5 whitespace-pre-wrap">{q.notes}</p>
+            </div>
+          ) : !q.reference ? (
+            <p className="text-sm text-muted-foreground">No notes or reference added.</p>
+          ) : null}
+          <div>
+            <p className="text-[11px] text-muted-foreground">Dates</p>
+            <p className="text-sm mt-0.5">
+              Issued {formatDate(q.issueDate)} · Expires {formatDate(q.expiryDate)}
+            </p>
+          </div>
+        </div>
+      </div>
+
       <EmailHistory key={emailHistoryKey} documentType="quote" documentId={id} />
 
       <SendDocumentDialog

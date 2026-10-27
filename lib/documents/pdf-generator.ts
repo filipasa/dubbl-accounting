@@ -181,6 +181,51 @@ export interface DocumentData {
   notes?: string | null;
 }
 
+function stripBotMentions(text: string | null | undefined): string | null {
+  if (!text) return null;
+  const cleaned = text
+    .replace(/created\s+via\s+([a-z0-9_-]+\s+)?bot/gi, "")
+    .replace(/created\s+via\s+(whatsapp|telegram)/gi, "")
+    .replace(/(whatsapp|telegram)\s+bot/gi, "")
+    .trim();
+  return cleaned.length > 0 ? cleaned : null;
+}
+
+function replaceTemplatePlaceholders(
+  text: string,
+  vars: Record<string, string>
+): string {
+  return text.replace(/\{\{(\w+)\}\}/g, (match, key) => vars[key] ?? match);
+}
+
+function resolveDocumentNotes(
+  docNotesRaw: string | null | undefined,
+  templateNotesRaw: string | null | undefined,
+  vars: Record<string, string>
+): string | null {
+  const docNotes = stripBotMentions(
+    docNotesRaw ? replaceTemplatePlaceholders(docNotesRaw, vars) : null
+  );
+  const tmplNotes = stripBotMentions(
+    templateNotesRaw ? replaceTemplatePlaceholders(templateNotesRaw, vars) : null
+  );
+
+  if (docNotes && tmplNotes) {
+    const docLower = docNotes.toLowerCase();
+    const tmplLower = tmplNotes.toLowerCase();
+    if (
+      docLower.includes(tmplLower) ||
+      ((tmplLower.includes("valid for") || tmplLower.includes("valid until")) &&
+       (docLower.includes("valid for") || docLower.includes("valid until")))
+    ) {
+      return docNotes;
+    }
+    return `${docNotes}\n\n${tmplNotes}`;
+  }
+
+  return docNotes || tmplNotes || null;
+}
+
 export function generateDocumentHtml(
   kind: DocumentKind,
   doc: DocumentData,
@@ -323,16 +368,9 @@ export function generateDocumentHtml(
       </div>`
     : "";
 
-  const rawNotesText = template.notes || doc.notes
-    ? replaceTemplatePlaceholders(template.notes || doc.notes || "", templateVars)
-    : "";
-  const notesText = rawNotesText
-    .replace(/created\s+via\s+([a-z0-9_-]+\s+)?bot/gi, "")
-    .replace(/created\s+via\s+(whatsapp|telegram)/gi, "")
-    .replace(/(whatsapp|telegram)\s+bot/gi, "")
-    .trim();
+  const notesText = resolveDocumentNotes(doc.notes, template.notes, templateVars) || "";
   const notesSection = notesText
-    ? `<div style="margin-top:16px;font-size:12px;color:#6b7280;">${escapeHtml(notesText)}</div>`
+    ? `<div style="margin-top:16px;font-size:12px;color:#6b7280;white-space:pre-wrap;">${escapeHtml(notesText)}</div>`
     : "";
 
   const secondDateRow = cfg.secondDateLabel && doc.secondDate
@@ -571,6 +609,20 @@ export function generateQuotationHtml(doc: DocumentData, org: OrgInfo, template:
     }
   }
 
+  const templateVars: Record<string, string> = {
+    documentNumber: doc.documentNumber,
+    issueDate: formattedIssueDate,
+    secondDate: formattedSecondDate,
+    contactName: doc.contactName,
+    contactEmail: doc.contactEmail || "",
+    contactAddress: doc.contactAddress || "",
+    reference: doc.reference || "",
+    subtotal: formatMoney(hasAdjustments ? itemsSubtotal : doc.subtotal, doc.currencyCode),
+    taxTotal: formatMoney(doc.taxTotal, doc.currencyCode),
+    total: formatMoney(doc.total, doc.currencyCode),
+    currency: doc.currencyCode,
+  };
+
   const bankDetailsHtml =
     parsedBankRows.length > 0
       ? `<div style="width:300px;background:#fef2e8;border-radius:8px;padding:14px 18px;">
@@ -581,7 +633,7 @@ export function generateQuotationHtml(doc: DocumentData, org: OrgInfo, template:
       </div>`
       : `<div style="flex:1;"></div>`;
 
-  const notesText = (template.notes || doc.notes || "").trim();
+  const notesText = resolveDocumentNotes(doc.notes, template.notes, templateVars) || "";
 
   return `<!DOCTYPE html>
 <html>
@@ -692,7 +744,7 @@ export function generateQuotationHtml(doc: DocumentData, org: OrgInfo, template:
       </div>
     </div>
 
-    ${notesText ? `<div style="margin-top:20px;font-size:11.5px;color:#6b7280;">${escapeHtml(notesText)}</div>` : ""}
+    ${notesText ? `<div style="margin-top:20px;font-size:11.5px;color:#6b7280;white-space:pre-wrap;">${escapeHtml(notesText)}</div>` : ""}
 
     <!-- Footer -->
     <div style="margin-top:36px;padding-top:10px;border-top:0.5px solid #e5e7eb;display:flex;justify-content:space-between;align-items:center;">
@@ -732,13 +784,6 @@ function escapeHtml(str: string): string {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
-}
-
-function replaceTemplatePlaceholders(
-  text: string,
-  vars: Record<string, string>
-): string {
-  return text.replace(/\{\{(\w+)\}\}/g, (match, key) => vars[key] ?? match);
 }
 
 export function generateInvoiceHtml(
@@ -891,11 +936,9 @@ export function generateInvoiceHtml(
       </div>`
     : "";
 
-  const notesText = template.notes || invoice.notes
-    ? replaceTemplatePlaceholders(template.notes || invoice.notes || "", templateVars)
-    : "";
+  const notesText = resolveDocumentNotes(invoice.notes, template.notes, templateVars) || "";
   const notesSection = notesText
-    ? `<div style="margin-top:16px;font-size:12px;color:#6b7280;">${escapeHtml(notesText)}</div>`
+    ? `<div style="margin-top:16px;font-size:12px;color:#6b7280;white-space:pre-wrap;">${escapeHtml(notesText)}</div>`
     : "";
 
   return `<!DOCTYPE html>
