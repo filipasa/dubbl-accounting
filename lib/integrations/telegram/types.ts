@@ -34,6 +34,12 @@ export interface TelegramMessage {
   chat: TelegramChat;
   text?: string;
   caption?: string;
+  photo?: Array<{ file_id: string; width: number; height: number; file_size?: number }>;
+  document?: { file_id: string; file_name?: string; mime_type?: string; file_size?: number };
+  voice?: { file_id: string; duration: number; mime_type?: string; file_size?: number };
+  audio?: { file_id: string; duration: number; file_name?: string; mime_type?: string };
+  video?: { file_id: string; duration: number; file_name?: string; mime_type?: string };
+  sticker?: { file_id: string; emoji?: string };
   reply_to_message?: TelegramMessage;
 }
 

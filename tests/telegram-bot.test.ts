@@ -282,6 +282,36 @@ test("parseDiscountAdjustment parses percentage and fixed discounts correctly", 
   assert.strictEqual(parseDiscountAdjustment(0, 56833), null);
 });
 
+test("getWebhookBaseUrl always resolves to non-redirecting www.fixbooks.io for apex fixbooks.io", async () => {
+  const { getWebhookBaseUrl } = await import("../lib/public-url");
+  const origAppUrl = process.env.NEXT_PUBLIC_APP_URL;
+  const origWebhookUrl = process.env.WEBHOOK_BASE_URL;
+
+  try {
+    delete process.env.WEBHOOK_BASE_URL;
+
+    process.env.NEXT_PUBLIC_APP_URL = "https://fixbooks.io";
+    assert.equal(getWebhookBaseUrl(), "https://www.fixbooks.io");
+
+    process.env.NEXT_PUBLIC_APP_URL = "https://www.fixbooks.io";
+    assert.equal(getWebhookBaseUrl(), "https://www.fixbooks.io");
+
+    process.env.NEXT_PUBLIC_APP_URL = "https://dubbl-accounting.vercel.app";
+    assert.equal(getWebhookBaseUrl(), "https://www.fixbooks.io");
+
+    delete process.env.NEXT_PUBLIC_APP_URL;
+    assert.equal(getWebhookBaseUrl(), "https://www.fixbooks.io");
+
+    process.env.WEBHOOK_BASE_URL = "https://custom-webhooks.example.com/";
+    assert.equal(getWebhookBaseUrl(), "https://custom-webhooks.example.com");
+  } finally {
+    if (origAppUrl === undefined) delete process.env.NEXT_PUBLIC_APP_URL;
+    else process.env.NEXT_PUBLIC_APP_URL = origAppUrl;
+    if (origWebhookUrl === undefined) delete process.env.WEBHOOK_BASE_URL;
+    else process.env.WEBHOOK_BASE_URL = origWebhookUrl;
+  }
+});
+
 
 
 

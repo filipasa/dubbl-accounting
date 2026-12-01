@@ -6,6 +6,8 @@ import {
 import { processIncomingTelegramUpdate } from "@/lib/integrations/telegram/handler";
 import type { TelegramUpdate } from "@/lib/integrations/telegram/types";
 
+export const maxDuration = 60;
+
 /**
  * POST /api/v1/integrations/telegram/webhook
  * Receives incoming updates from Telegram Bot API

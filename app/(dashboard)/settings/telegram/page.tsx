@@ -343,6 +343,37 @@ export default function TelegramSettingsPage() {
         </div>
       </div>
 
+      {status?.webhookInfo?.last_error_message && (
+        <div className="p-4 rounded-xl border border-destructive/40 bg-destructive/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-1 text-xs text-destructive">
+            <p className="font-semibold flex items-center gap-1.5 text-sm">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              Telegram Webhook Delivery Error
+            </p>
+            <p className="font-mono break-all">{status.webhookInfo.last_error_message}</p>
+            {typeof status.webhookInfo.pending_update_count === "number" && status.webhookInfo.pending_update_count > 0 && (
+              <p className="opacity-90">
+                {status.webhookInfo.pending_update_count} pending update(s) queued on Telegram.
+              </p>
+            )}
+          </div>
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={handleRegisterWebhook}
+            disabled={registeringWebhook || !status?.hasBotToken}
+            className="shrink-0 gap-1.5"
+          >
+            {registeringWebhook ? (
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <Zap className="h-3.5 w-3.5" />
+            )}
+            Re-Sync Webhook
+          </Button>
+        </div>
+      )}
+
       {/* Hero Quick Launch Card */}
       <Card className="border-border shadow-sm overflow-hidden bg-gradient-to-br from-card via-card to-sky-500/5">
         <CardContent className="p-6 md:p-8">
@@ -866,9 +897,18 @@ export default function TelegramSettingsPage() {
             <div className="flex items-center justify-between pt-1">
               <span className="text-xs text-muted-foreground">
                 Telegram Status:{" "}
-                <strong className="text-foreground">
-                  {status?.webhookInfo?.url ? "Active" : "Pending Registration"}
+                <strong className={status?.webhookInfo?.last_error_message ? "text-destructive" : "text-foreground"}>
+                  {!status?.webhookInfo?.url
+                    ? "Pending Registration"
+                    : status?.webhookInfo?.last_error_message
+                    ? "Delivery Error"
+                    : "Active"}
                 </strong>
+                {typeof status?.webhookInfo?.pending_update_count === "number" && (
+                  <span className="ml-2 text-muted-foreground">
+                    · Pending updates: <strong className="text-foreground">{status.webhookInfo.pending_update_count}</strong>
+                  </span>
+                )}
               </span>
               <Button
                 variant="ghost"
@@ -885,6 +925,25 @@ export default function TelegramSettingsPage() {
                 Force Re-Sync
               </Button>
             </div>
+            {status?.webhookInfo?.url && status.webhookInfo.url !== status.webhookUrl && (
+              <p className="text-xs text-amber-600 dark:text-amber-400">
+                Registered URL on Telegram: <code className="font-mono">{status.webhookInfo.url}</code>
+              </p>
+            )}
+            {status?.webhookInfo?.last_error_message && (
+              <div className="p-3 rounded-lg border border-destructive/30 bg-destructive/10 text-xs text-destructive space-y-1">
+                <p className="font-semibold flex items-center gap-1.5">
+                  <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+                  Last Telegram Webhook Error
+                </p>
+                <p className="font-mono break-all">{status.webhookInfo.last_error_message}</p>
+                {status.webhookInfo.last_error_date && (
+                  <p className="text-[11px] opacity-80">
+                    Occurred at {new Date(status.webhookInfo.last_error_date * 1000).toLocaleString()}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
 
           {/* Outbound Test Message Sender */}

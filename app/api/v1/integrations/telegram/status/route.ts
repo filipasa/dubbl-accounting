@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { getWebhookBaseUrl } from "@/lib/public-url";
 import {
   getTelegramConfig,
   getTelegramMe,
@@ -29,11 +30,14 @@ export async function GET() {
     ]);
   }
 
-  const webhookUrl = `${config.appUrl}/api/v1/integrations/telegram/webhook`;
+  const webhookUrl = `${getWebhookBaseUrl()}/api/v1/integrations/telegram/webhook`;
   let autoSynced = false;
 
-  // Silent self-healing: automatically register/update webhook if missing or mismatched
-  if (isConfigured && (!webhookInfo?.url || webhookInfo.url !== webhookUrl)) {
+  // Silent self-healing: automatically register/update webhook if missing, mismatched, or failing with redirect/auth error
+  const hasSyncableWebhookError = Boolean(
+    webhookInfo?.last_error_message && /30[1278]|401/.test(webhookInfo.last_error_message)
+  );
+  if (isConfigured && (!webhookInfo?.url || webhookInfo.url !== webhookUrl || hasSyncableWebhookError)) {
     try {
       const syncResult = await setTelegramWebhook({
         url: webhookUrl,

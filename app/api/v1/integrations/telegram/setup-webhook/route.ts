@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { getWebhookBaseUrl } from "@/lib/public-url";
 import {
   getTelegramConfig,
   setTelegramWebhook,
@@ -27,7 +28,7 @@ export async function POST(request: NextRequest) {
   }
 
   const targetUrl =
-    body.webhookUrl || `${config.appUrl}/api/v1/integrations/telegram/webhook`;
+    body.webhookUrl || `${getWebhookBaseUrl()}/api/v1/integrations/telegram/webhook`;
   const secretToken = body.secretToken || config.secretToken;
 
   try {

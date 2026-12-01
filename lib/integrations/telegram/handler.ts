@@ -1802,7 +1802,26 @@ export async function processIncomingTelegramUpdate(
   update: TelegramUpdate
 ): Promise<{ ok: boolean; reply?: string; error?: string }> {
   const message = update.message || update.edited_message;
-  if (!message || !message.text) {
+  if (!message) {
+    return { ok: true };
+  }
+
+  const rawText = (message.text ?? message.caption ?? "").trim();
+  const attachmentKind = message.document
+    ? `document${message.document.file_name ? ` (${message.document.file_name})` : ""}`
+    : message.photo?.length
+    ? "photo"
+    : message.voice
+    ? "voice note"
+    : message.audio
+    ? "audio"
+    : message.video
+    ? "video"
+    : message.sticker
+    ? "sticker"
+    : null;
+
+  if (!rawText && !attachmentKind) {
     return { ok: true };
   }
 
@@ -1839,7 +1858,8 @@ export async function processIncomingTelegramUpdate(
     }
   }
 
-  const trimmed = message.text.trim();
+  const trimmed = rawText;
+  const loggedMessageBody = rawText || `[Attachment: ${attachmentKind}]`;
   const appUrl = getPublicAppUrl();
 
   // 3. Handle Link Command (/link <code> or /start link_<code> or /start FB-<code>)
@@ -1902,7 +1922,7 @@ export async function processIncomingTelegramUpdate(
           senderUsername,
           senderName,
           direction: "inbound",
-          messageBody: message.text,
+          messageBody: loggedMessageBody,
           status: linkResult.success ? "processed" : "failed",
           errorMessage: linkResult.error || null,
         });
@@ -1936,7 +1956,7 @@ export async function processIncomingTelegramUpdate(
         senderUsername,
         senderName,
         direction: "inbound",
-        messageBody: message.text,
+        messageBody: loggedMessageBody,
         status: "processed",
       });
     } catch {}
@@ -1979,7 +1999,7 @@ export async function processIncomingTelegramUpdate(
         senderUsername,
         senderName,
         direction: "inbound",
-        messageBody: message.text,
+        messageBody: loggedMessageBody,
         status: "unlinked",
       });
     } catch {}
@@ -2001,7 +2021,7 @@ export async function processIncomingTelegramUpdate(
         senderUsername,
         senderName,
         direction: "inbound",
-        messageBody: message.text,
+        messageBody: loggedMessageBody,
         status: "received",
         rawPayload: update as unknown as Record<string, unknown>,
       })
@@ -2015,7 +2035,11 @@ export async function processIncomingTelegramUpdate(
   let replyText = "";
 
   try {
-    if (trimmed.startsWith("/") || trimmed.toLowerCase() === "help") {
+    if (!trimmed && attachmentKind) {
+      replyText =
+        `📎 I received your ${attachmentKind}, but I can currently only read text messages and captions.\n\n` +
+        `Please paste the details as text (or resend with a caption describing what you'd like me to do) and I'll handle it right away.`;
+    } else if (trimmed.startsWith("/") || trimmed.toLowerCase() === "help") {
       replyText = await handleTelegramCommand(ctx, trimmed);
     } else if (config.geminiApiKey) {
       replyText = await handleGeminiNaturalLanguage(ctx, chatId, trimmed, config.geminiApiKey, inboundLogId);

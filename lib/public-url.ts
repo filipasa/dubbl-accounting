@@ -1,5 +1,6 @@
 const DEFAULT_SITE_URL = "https://fixbooks.io";
 const DEFAULT_APP_URL = "https://fixbooks.io";
+const DEFAULT_WEBHOOK_URL = "https://www.fixbooks.io";
 
 function trimTrailingSlash(url: string) {
   return url.replace(/\/+$/, "");
@@ -71,6 +72,26 @@ export function resolvePublicBaseUrl(request?: Request): string {
 
 export function toAppUrl(path = "") {
   return joinUrl(getPublicAppUrl(), path);
+}
+
+/**
+ * Resolve the canonical non-redirecting base URL for server-to-server webhooks
+ * (e.g. Telegram Bot API, Meta WhatsApp Cloud API).
+ * On Vercel, apex fixbooks.io redirects (HTTP 308) to www.fixbooks.io, and
+ * webhook providers such as Telegram do not follow HTTP redirects.
+ */
+export function getWebhookBaseUrl(): string {
+  const envUrl = process.env.WEBHOOK_BASE_URL || process.env.NEXT_PUBLIC_APP_URL;
+  if (envUrl) {
+    const trimmed = trimTrailingSlash(envUrl);
+    if (!trimmed.includes("vercel.app") && !trimmed.includes("dubbl")) {
+      if (trimmed === "https://fixbooks.io" || trimmed === "http://fixbooks.io") {
+        return DEFAULT_WEBHOOK_URL;
+      }
+      return trimmed;
+    }
+  }
+  return DEFAULT_WEBHOOK_URL;
 }
 
 export function toSiteUrl(path = "") {

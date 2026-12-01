@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
+import { getWebhookBaseUrl } from "@/lib/public-url";
 import {
   getWhatsAppConfig,
   getWhatsAppBusinessProfile,
@@ -22,7 +23,7 @@ export async function GET() {
     businessProfile = await getWhatsAppBusinessProfile();
   }
 
-  const webhookUrl = `${config.appUrl}/api/v1/integrations/whatsapp/webhook`;
+  const webhookUrl = `${getWebhookBaseUrl()}/api/v1/integrations/whatsapp/webhook`;
 
   // Fetch recent message logs
   let recentLogs: any[] = [];
