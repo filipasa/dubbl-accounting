@@ -18,7 +18,9 @@ import {
   Receipt,
   Merge,
   Search,
+  ExternalLink,
 } from "lucide-react";
+import { SupplierPortalDialog } from "@/components/dashboard/supplier-portal-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { BrandLoader } from "@/components/dashboard/brand-loader";
@@ -252,6 +254,7 @@ export default function ContactDetailLayout({ children }: { children: React.Reac
 
   // "Merge duplicates" dialog: combine another contact's records into this one.
   const [mergeOpen, setMergeOpen] = useState(false);
+  const [supplierPortalOpen, setSupplierPortalOpen] = useState(false);
   const [mergeSearch, setMergeSearch] = useState("");
   const [mergeResults, setMergeResults] = useState<
     { id: string; name: string; email: string | null }[]
@@ -423,7 +426,19 @@ export default function ContactDetailLayout({ children }: { children: React.Reac
             <ArrowLeft className="size-3.5" />
             Back to contacts
           </button>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {(contact.type === "supplier" || contact.type === "both") && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="h-7 text-xs gap-1.5 border-emerald-200 text-emerald-700 hover:bg-emerald-50 dark:border-emerald-800 dark:text-emerald-400 dark:hover:bg-emerald-950/40"
+                onClick={() => setSupplierPortalOpen(true)}
+                title="Generate or email a private Supplier Portal link for this supplier"
+              >
+                <ExternalLink className="size-3" />
+                Supplier Portal
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
@@ -446,6 +461,16 @@ export default function ContactDetailLayout({ children }: { children: React.Reac
             </Button>
           </div>
         </div>
+
+        {(contact.type === "supplier" || contact.type === "both") && (
+          <SupplierPortalDialog
+            open={supplierPortalOpen}
+            onOpenChange={setSupplierPortalOpen}
+            contactId={contact.id}
+            contactName={contact.name}
+            contactEmail={contact.email}
+          />
+        )}
 
         {/* Merge duplicates */}
         <Dialog open={mergeOpen} onOpenChange={setMergeOpen}>

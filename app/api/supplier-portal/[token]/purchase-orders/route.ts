@@ -1,0 +1,70 @@
+import { NextResponse } from "next/server";
+import { db } from "@/lib/db";
+import { purchaseOrder } from "@/lib/db/schema";
+import { eq, and, ne, desc } from "drizzle-orm";
+import { notDeleted } from "@/lib/db/soft-delete";
+import {
+  resolveSupplierPortalToken,
+  logSupplierPortalActivity,
+} from "@/lib/portal/supplier-auth";
+
+export async function GET(
+  request: Request,
+  { params }: { params: Promise<{ token: string }> }
+) {
+  try {
+    const { token } = await params;
+    const resolved = await resolveSupplierPortalToken(token);
+    if (!resolved.ok) return resolved.response;
+    const { ctx } = resolved;
+
+    logSupplierPortalActivity(ctx.accessId, "view_supplier_pos", undefined, undefined, request);
+
+    const pos = await db.query.purchaseOrder.findMany({
+      where: and(
+        eq(purchaseOrder.organizationId, ctx.organizationId),
+        eq(purchaseOrder.contactId, ctx.contactId),
+        ne(purchaseOrder.status, "draft"),
+        notDeleted(purchaseOrder.deletedAt)
+      ),
+      with: {
+        lines: {
+          orderBy: (l, { asc }) => [asc(l.sortOrder)],
+        },
+      },
+      orderBy: [desc(purchaseOrder.issueDate), desc(purchaseOrder.createdAt)],
+    });
+
+    return NextResponse.json({
+      purchaseOrders: pos.map((p) => ({
+        id: p.id,
+        poNumber: p.poNumber,
+        issueDate: p.issueDate,
+        deliveryDate: p.deliveryDate,
+        status: p.status,
+        reference: p.reference,
+        notes: p.notes,
+        currencyCode: p.currencyCode || ctx.organization.defaultCurrency || "GBP",
+        subtotal: p.subtotal,
+        taxTotal: p.taxTotal,
+        total: p.total,
+        sentAt: p.sentAt,
+        lines: p.lines.map((l) => ({
+          id: l.id,
+          description: l.description,
+          quantity: l.quantity,
+          unitPrice: l.unitPrice,
+          taxAmount: l.taxAmount,
+          amount: l.amount,
+          quantityReceived: l.quantityReceived,
+        })),
+      })),
+    });
+  } catch (err) {
+    console.error("[Supplier Portal POs] Error:", err);
+    return NextResponse.json(
+      { error: "Failed to load purchase orders" },
+      { status: 500 }
+    );
+  }
+}

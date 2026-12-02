@@ -45,6 +45,8 @@ export const authConfig: NextAuthConfig = {
         pathname.startsWith("/api/pay") ||
         pathname.startsWith("/portal") ||
         pathname.startsWith("/api/portal") ||
+        pathname.startsWith("/supplier-portal") ||
+        pathname.startsWith("/api/supplier-portal") ||
         pathname.startsWith("/rfq") ||
         pathname.startsWith("/api/rfq") ||
         pathname.startsWith("/pricing") ||

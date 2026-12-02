@@ -1,0 +1,251 @@
+"use client";
+
+import { useState, useEffect } from "react";
+import { useParams } from "next/navigation";
+import {
+  ShoppingCart,
+  Download,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { formatMoney } from "@/lib/money";
+import { formatDate } from "@/lib/date";
+
+interface SupplierPo {
+  id: string;
+  poNumber: string;
+  issueDate: string;
+  deliveryDate: string | null;
+  status: string;
+  reference: string | null;
+  notes: string | null;
+  currencyCode: string;
+  subtotal: number;
+  taxTotal: number;
+  total: number;
+  lines: Array<{
+    id: string;
+    description: string;
+    quantity: number;
+    unitPrice: number;
+    taxAmount: number;
+    amount: number;
+    quantityReceived: number;
+  }>;
+}
+
+const poStatusClass: Record<string, string> = {
+  sent: "border-blue-200 bg-blue-50 text-blue-700",
+  partial: "border-amber-200 bg-amber-50 text-amber-700",
+  received: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  closed: "border-gray-200 bg-gray-100 text-gray-700",
+  void: "border-red-200 bg-red-50 text-red-700",
+};
+
+export default function SupplierPortalPurchaseOrdersPage() {
+  const { token } = useParams<{ token: string }>();
+  const [pos, setPos] = useState<SupplierPo[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!token) return;
+    fetch(`/api/supplier-portal/${token}/purchase-orders`)
+      .then((r) => (r.ok ? r.json() : { purchaseOrders: [] }))
+      .then((d) => setPos(d.purchaseOrders || []))
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [token]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16 text-sm text-gray-500">
+        <Loader2 className="size-4 animate-spin mr-2 text-emerald-600" />
+        Loading purchase orders...
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h2 className="text-lg font-semibold text-gray-900">Purchase Orders</h2>
+        <p className="text-xs text-gray-500">
+          Review issued purchase orders, delivery dates, and download PDF copies.
+        </p>
+      </div>
+
+      {pos.length === 0 ? (
+        <div className="rounded-xl border border-gray-200 bg-white p-12 text-center shadow-sm">
+          <ShoppingCart className="size-10 text-gray-300 mx-auto mb-3" />
+          <p className="text-sm font-medium text-gray-700">
+            No purchase orders yet
+          </p>
+          <p className="text-xs text-gray-500 mt-1">
+            Issued purchase orders will appear here automatically.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {pos.map((po) => {
+            const isExpanded = expandedId === po.id;
+            return (
+              <div
+                key={po.id}
+                className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden"
+              >
+                <div className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-semibold text-base text-gray-900">
+                        {po.poNumber}
+                      </span>
+                      <Badge
+                        variant="outline"
+                        className={`capitalize text-xs ${
+                          poStatusClass[po.status] ||
+                          "border-gray-200 bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {po.status}
+                      </Badge>
+                      {po.reference && (
+                        <span className="text-xs text-gray-500">
+                          Ref: {po.reference}
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-gray-500">
+                      Issued {formatDate(po.issueDate)}
+                      {po.deliveryDate
+                        ? ` · Expected delivery ${formatDate(po.deliveryDate)}`
+                        : ""}
+                      {" · "}
+                      {po.lines.length}{" "}
+                      {po.lines.length === 1 ? "item" : "items"}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-3 shrink-0">
+                    <span className="font-mono font-semibold text-base text-gray-900">
+                      {formatMoney(po.total, po.currencyCode)}
+                    </span>
+
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      asChild
+                      className="bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                    >
+                      <a
+                        href={`/api/supplier-portal/${token}/purchase-orders/${po.id}/pdf`}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <Download className="mr-1.5 size-3.5" />
+                        PDF
+                      </a>
+                    </Button>
+
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setExpandedId(isExpanded ? null : po.id)}
+                      className="text-gray-500 hover:text-gray-900"
+                    >
+                      {isExpanded ? (
+                        <ChevronUp className="size-4" />
+                      ) : (
+                        <ChevronDown className="size-4" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                {isExpanded && (
+                  <div className="border-t border-gray-200 bg-gray-50/70 px-4 sm:px-5 py-4 space-y-3">
+                    <div className="rounded-lg border border-gray-200 bg-white overflow-hidden">
+                      <table className="w-full text-sm">
+                        <thead className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500">
+                          <tr>
+                            <th className="text-left px-3 py-2 font-medium">
+                              Description
+                            </th>
+                            <th className="text-right px-3 py-2 font-medium">
+                              Qty
+                            </th>
+                            <th className="text-right px-3 py-2 font-medium">
+                              Unit Price
+                            </th>
+                            <th className="text-right px-3 py-2 font-medium">
+                              Amount
+                            </th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-gray-200">
+                          {po.lines.map((l) => (
+                            <tr key={l.id}>
+                              <td className="px-3 py-2.5 font-medium text-gray-900">
+                                {l.description}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono text-gray-700">
+                                {l.quantity / 100}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono text-gray-700">
+                                {formatMoney(l.unitPrice, po.currencyCode)}
+                              </td>
+                              <td className="px-3 py-2.5 text-right font-mono font-medium text-gray-900">
+                                {formatMoney(l.amount, po.currencyCode)}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex justify-end">
+                      <div className="w-full sm:w-64 rounded-lg border border-gray-200 bg-white p-3 text-xs space-y-1">
+                        <div className="flex justify-between text-gray-600">
+                          <span>Subtotal</span>
+                          <span className="font-mono">
+                            {formatMoney(po.subtotal, po.currencyCode)}
+                          </span>
+                        </div>
+                        {po.taxTotal > 0 && (
+                          <div className="flex justify-between text-gray-600">
+                            <span>Tax</span>
+                            <span className="font-mono">
+                              {formatMoney(po.taxTotal, po.currencyCode)}
+                            </span>
+                          </div>
+                        )}
+                        <div className="flex justify-between pt-1.5 border-t border-gray-200 font-semibold text-gray-900 text-sm">
+                          <span>Total</span>
+                          <span className="font-mono">
+                            {formatMoney(po.total, po.currencyCode)}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {po.notes && (
+                      <div className="rounded-lg border border-gray-200 bg-white p-3 text-xs text-gray-700 whitespace-pre-wrap">
+                        <span className="font-semibold text-gray-900 block mb-0.5">
+                          Order Notes
+                        </span>
+                        {po.notes}
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
