@@ -9,11 +9,12 @@ import {
   Search,
   X,
   Loader2,
-  Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { DataTable, type Column } from "@/components/dashboard/data-table";
+import { ContactPicker } from "@/components/dashboard/contact-picker";
+import { LineItemsEditor, type LineItem } from "@/components/dashboard/line-items-editor";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -31,6 +32,7 @@ import {
 import {
   Sheet,
   SheetContent,
+  SheetDescription,
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
@@ -53,10 +55,209 @@ interface Requisition {
   lines: { id: string }[];
 }
 
-interface LineInput {
-  description: string;
-  quantity: number;
-  unitPrice: number;
+function emptyRequisitionLine(): LineItem {
+  return {
+    description: "",
+    quantity: "1",
+    unitPrice: "",
+    accountId: "",
+    taxRateId: "",
+  };
+}
+
+function NewRequisitionDrawer({
+  open,
+  onClose,
+  onCreated,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onCreated: () => Promise<void> | void;
+}) {
+  const [saving, setSaving] = useState(false);
+  const [contactId, setContactId] = useState("");
+  const [requestDate, setRequestDate] = useState(
+    () => new Date().toISOString().split("T")[0]
+  );
+  const [requiredDate, setRequiredDate] = useState("");
+  const [reference, setReference] = useState("");
+  const [notes, setNotes] = useState("");
+  const [lines, setLines] = useState<LineItem[]>([emptyRequisitionLine()]);
+
+  useEffect(() => {
+    if (!open) {
+      setContactId("");
+      setRequestDate(new Date().toISOString().split("T")[0]);
+      setRequiredDate("");
+      setReference("");
+      setNotes("");
+      setLines([emptyRequisitionLine()]);
+    }
+  }, [open]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const orgId = localStorage.getItem("activeOrgId");
+    if (!orgId) return;
+
+    const validLines = lines.filter((l) => l.description.trim());
+    if (validLines.length === 0) {
+      toast.error("Add at least one line item");
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const res = await fetch("/api/v1/purchase-requisitions", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-organization-id": orgId,
+        },
+        body: JSON.stringify({
+          contactId: contactId || null,
+          requestDate,
+          requiredDate: requiredDate || null,
+          reference: reference || null,
+          notes: notes || null,
+          lines: validLines.map((l) => ({
+            description: l.description.trim(),
+            quantity: parseFloat(l.quantity) || 1,
+            unitPrice: parseFloat(l.unitPrice) || 0,
+            accountId: l.accountId || null,
+            taxRateId: l.taxRateId || null,
+          })),
+        }),
+      });
+
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to create requisition");
+      }
+
+      toast.success("Requisition created");
+      onClose();
+      await onCreated();
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : "Failed to create requisition"
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={(v) => !v && onClose()}>
+      <SheetContent className="sm:max-w-2xl w-full p-0 flex flex-col">
+        <SheetHeader className="px-4 pt-4 pb-3 sm:px-6 sm:pt-6 sm:pb-4 border-b space-y-3">
+          <div className="flex items-center gap-3">
+            <div className="flex size-10 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/40 dark:text-emerald-400">
+              <ClipboardCheck className="size-5" />
+            </div>
+            <div>
+              <SheetTitle className="text-lg">
+                New Purchase Requisition
+              </SheetTitle>
+              <SheetDescription>
+                Request purchases that require approval before ordering.
+              </SheetDescription>
+            </div>
+          </div>
+        </SheetHeader>
+
+        <form
+          onSubmit={handleSubmit}
+          className="flex flex-col flex-1 overflow-hidden"
+        >
+          <div className="flex-1 overflow-y-auto space-y-6 px-4 py-4 sm:px-6 sm:py-5">
+            <div className="space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Requisition Details
+              </p>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Supplier</Label>
+                  <ContactPicker
+                    value={contactId}
+                    onChange={setContactId}
+                    type="supplier"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Reference</Label>
+                  <Input
+                    value={reference}
+                    onChange={(e) => setReference(e.target.value)}
+                    placeholder="Optional reference"
+                  />
+                </div>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Request Date</Label>
+                  <DatePicker
+                    value={requestDate}
+                    onChange={setRequestDate}
+                    placeholder="Request date"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <Label>Required By</Label>
+                  <DatePicker
+                    value={requiredDate}
+                    onChange={setRequiredDate}
+                    placeholder="Optional required date"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="h-px bg-border" />
+
+            <div className="space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Line Items
+              </p>
+              <LineItemsEditor
+                lines={lines}
+                onChange={setLines}
+                accountTypeFilter={["expense"]}
+                taxContext="purchase"
+              />
+            </div>
+
+            <div className="h-px bg-border" />
+
+            <div className="space-y-4">
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                Notes
+              </p>
+              <Textarea
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Internal notes or justification..."
+                rows={3}
+              />
+            </div>
+          </div>
+
+          <div className="sticky bottom-0 z-10 flex items-center justify-end gap-3 border-t bg-background/80 px-4 py-3 sm:px-6 sm:py-4 backdrop-blur-sm">
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              disabled={saving}
+              className="bg-emerald-600 hover:bg-emerald-700"
+            >
+              {saving ? "Creating..." : "Create requisition"}
+            </Button>
+          </div>
+        </form>
+      </SheetContent>
+    </Sheet>
+  );
 }
 
 const statusColors: Record<string, string> = {
@@ -122,12 +323,6 @@ function buildColumns(): Column<Requisition>[] {
   ];
 }
 
-const emptyLine = (): LineInput => ({
-  description: "",
-  quantity: 1,
-  unitPrice: 0,
-});
-
 export default function RequisitionsPage() {
   const router = useRouter();
   const [items, setItems] = useState<Requisition[]>([]);
@@ -149,14 +344,6 @@ export default function RequisitionsPage() {
 
   // Sheet state
   const [sheetOpen, setSheetOpen] = useState(false);
-  const [creating, setCreating] = useState(false);
-  const [formRequestDate, setFormRequestDate] = useState(
-    new Date().toISOString().split("T")[0]
-  );
-  const [formRequiredDate, setFormRequiredDate] = useState("");
-  const [formReference, setFormReference] = useState("");
-  const [formNotes, setFormNotes] = useState("");
-  const [formLines, setFormLines] = useState<LineInput[]>([emptyLine()]);
 
   const orgId =
     typeof window !== "undefined"
@@ -275,76 +462,24 @@ export default function RequisitionsPage() {
   const pendingSearch = search !== debouncedSearch;
   const hasFilters = dateFrom || dateTo;
 
-  function updateLine(idx: number, field: keyof LineInput, value: string | number) {
-    setFormLines((prev) =>
-      prev.map((l, i) => (i === idx ? { ...l, [field]: value } : l))
-    );
-  }
-
-  function removeLine(idx: number) {
-    setFormLines((prev) => prev.filter((_, i) => i !== idx));
-  }
-
-  async function handleCreate() {
+  const refreshRequisitions = useCallback(async () => {
     if (!orgId) return;
-    const validLines = formLines.filter((l) => l.description.trim());
-    if (validLines.length === 0) {
-      toast.error("Add at least one line item");
-      return;
-    }
-
-    setCreating(true);
+    setLoading(true);
+    setFetchKey((k) => k + 1);
     try {
-      const res = await fetch("/api/v1/purchase-requisitions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "x-organization-id": orgId,
-        },
-        body: JSON.stringify({
-          requestDate: formRequestDate,
-          requiredDate: formRequiredDate || null,
-          reference: formReference || null,
-          notes: formNotes || null,
-          lines: validLines,
-        }),
-      });
-
-      if (res.ok) {
-        toast.success("Requisition created");
-        setSheetOpen(false);
-        resetForm();
-        // Refresh
-        setLoading(true);
-        setFetchKey((k) => k + 1);
-        const data = await fetch(
-          `/api/v1/purchase-requisitions?${buildParams(1)}`,
-          { headers: { "x-organization-id": orgId } }
-        ).then((r) => r.json());
-        if (data.data) setItems(data.data);
-        if (data.pagination) {
-          setTotalCount(data.pagination.total);
-          setHasMore(data.pagination.page < data.pagination.totalPages);
-        }
-        setLoading(false);
-      } else {
-        const err = await res.json();
-        toast.error(err.error || "Failed to create");
+      const data = await fetch(
+        `/api/v1/purchase-requisitions?${buildParams(1)}`,
+        { headers: { "x-organization-id": orgId } }
+      ).then((r) => r.json());
+      if (data.data) setItems(data.data);
+      if (data.pagination) {
+        setTotalCount(data.pagination.total);
+        setHasMore(data.pagination.page < data.pagination.totalPages);
       }
-    } catch {
-      toast.error("Failed to create requisition");
     } finally {
-      setCreating(false);
+      setLoading(false);
     }
-  }
-
-  function resetForm() {
-    setFormRequestDate(new Date().toISOString().split("T")[0]);
-    setFormRequiredDate("");
-    setFormReference("");
-    setFormNotes("");
-    setFormLines([emptyLine()]);
-  }
+  }, [orgId, buildParams]);
 
   if (loading) return <BrandLoader />;
 
@@ -479,152 +614,13 @@ export default function RequisitionsPage() {
             </div>
           </div>
 
-          <CreateSheet />
+          <NewRequisitionDrawer
+            open={sheetOpen}
+            onClose={() => setSheetOpen(false)}
+            onCreated={refreshRequisitions}
+          />
         </div>
       </ContentReveal>
-    );
-  }
-
-  function CreateSheet() {
-    return (
-      <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-        <SheetContent className="max-h-[85vh]">
-          <SheetHeader>
-            <SheetTitle>New Purchase Requisition</SheetTitle>
-          </SheetHeader>
-          <div className="overflow-y-auto px-4 pb-6 space-y-4">
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-              <div className="space-y-1.5">
-                <Label className="text-xs">Request Date</Label>
-                <Input
-                  type="date"
-                  value={formRequestDate}
-                  onChange={(e) => setFormRequestDate(e.target.value)}
-                />
-              </div>
-              <div className="space-y-1.5">
-                <Label className="text-xs">Required By</Label>
-                <Input
-                  type="date"
-                  value={formRequiredDate}
-                  onChange={(e) => setFormRequiredDate(e.target.value)}
-                />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Reference</Label>
-              <Input
-                value={formReference}
-                onChange={(e) => setFormReference(e.target.value)}
-                placeholder="Optional reference"
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <Label className="text-xs">Notes</Label>
-              <Textarea
-                value={formNotes}
-                onChange={(e) => setFormNotes(e.target.value)}
-                placeholder="Optional notes"
-                rows={2}
-              />
-            </div>
-
-            {/* Line items */}
-            <div className="space-y-2">
-              <Label className="text-xs font-medium">Line Items</Label>
-              {formLines.map((line, idx) => (
-                <div
-                  key={idx}
-                  className="flex items-start gap-2 rounded-lg border p-3"
-                >
-                  <div className="flex-1 space-y-2">
-                    <Input
-                      placeholder="Description"
-                      value={line.description}
-                      onChange={(e) =>
-                        updateLine(idx, "description", e.target.value)
-                      }
-                    />
-                    <div className="grid grid-cols-2 gap-2">
-                      <div className="space-y-1">
-                        <Label className="text-[10px] text-muted-foreground">
-                          Qty
-                        </Label>
-                        <Input
-                          type="number"
-                          min={1}
-                          value={line.quantity}
-                          onChange={(e) =>
-                            updateLine(
-                              idx,
-                              "quantity",
-                              Number(e.target.value)
-                            )
-                          }
-                        />
-                      </div>
-                      <div className="space-y-1">
-                        <Label className="text-[10px] text-muted-foreground">
-                          Unit Price
-                        </Label>
-                        <Input
-                          type="number"
-                          min={0}
-                          step={0.01}
-                          value={line.unitPrice}
-                          onChange={(e) =>
-                            updateLine(
-                              idx,
-                              "unitPrice",
-                              Number(e.target.value)
-                            )
-                          }
-                        />
-                      </div>
-                    </div>
-                  </div>
-                  {formLines.length > 1 && (
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="shrink-0 size-8 text-muted-foreground hover:text-red-600"
-                      onClick={() => removeLine(idx)}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  )}
-                </div>
-              ))}
-              <Button
-                variant="outline"
-                size="sm"
-                className="w-full"
-                onClick={() =>
-                  setFormLines((prev) => [...prev, emptyLine()])
-                }
-              >
-                <Plus className="mr-2 size-3.5" />
-                Add Line
-              </Button>
-            </div>
-
-            <Button
-              onClick={handleCreate}
-              disabled={creating}
-              className="w-full bg-emerald-600 hover:bg-emerald-700"
-            >
-              {creating ? (
-                <Loader2 className="mr-2 size-4 animate-spin" />
-              ) : (
-                <Plus className="mr-2 size-4" />
-              )}
-              Create Requisition
-            </Button>
-          </div>
-        </SheetContent>
-      </Sheet>
     );
   }
 
@@ -787,7 +783,11 @@ export default function RequisitionsPage() {
           </div>
         )}
 
-        <CreateSheet />
+        <NewRequisitionDrawer
+          open={sheetOpen}
+          onClose={() => setSheetOpen(false)}
+          onCreated={refreshRequisitions}
+        />
       </div>
     </ContentReveal>
   );
