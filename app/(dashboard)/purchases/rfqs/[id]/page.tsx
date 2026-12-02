@@ -12,6 +12,7 @@ import {
   Trash2,
   XCircle,
   FileQuestion,
+  Download,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -316,6 +317,7 @@ export default function RfqDetailPage() {
   const [acting, setActing] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [emailHistoryKey, setEmailHistoryKey] = useState(0);
 
   useDocumentTitle("Purchases · RFQ Details");
@@ -346,6 +348,31 @@ export default function RfqDetailPage() {
       })
       .catch(() => {});
   }, [fetchRfq, orgId]);
+
+  async function handleDownloadPdf() {
+    if (!orgId || !rfq) return;
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch(`/api/v1/rfqs/${id}/pdf?download=1`, {
+        headers: { "x-organization-id": orgId },
+      });
+      if (!res.ok) {
+        toast.error("Failed to download PDF");
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `rfq-${rfq.rfqNumber}.pdf`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch {
+      toast.error("Failed to download PDF");
+    } finally {
+      setDownloadingPdf(false);
+    }
+  }
 
   async function handleMarkReceived() {
     if (!orgId) return;
@@ -471,6 +498,16 @@ export default function RfqDetailPage() {
               <ArrowLeft className="mr-2 size-4" />
               Back
             </Link>
+          </Button>
+
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={handleDownloadPdf}
+            disabled={downloadingPdf}
+          >
+            <Download className="mr-2 size-4" />
+            {downloadingPdf ? "Downloading..." : "Download PDF"}
           </Button>
 
           {canEdit && (
@@ -718,7 +755,6 @@ export default function RfqDetailPage() {
           contactEmail={rfq.contact?.email}
           contactName={rfq.contact?.name}
           organizationName={orgName}
-          amountDue={rfq.total}
           dueDate={rfq.responseDeadline}
           issueDate={rfq.issueDate}
           currencyCode={currency}

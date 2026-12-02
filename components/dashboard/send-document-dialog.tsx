@@ -64,6 +64,7 @@ const documentRenderRoute: Partial<Record<string, (id: string) => string>> = {
   credit_note: (id) => `/api/v1/credit-notes/${id}/pdf`,
   purchase_order: (id) => `/api/v1/purchase-orders/${id}/pdf`,
   debit_note: (id) => `/api/v1/debit-notes/${id}/pdf`,
+  rfq: (id) => `/api/v1/rfqs/${id}/pdf`,
 };
 
 function formatDateDisplay(dateStr: string | null | undefined) {
@@ -131,8 +132,11 @@ export function SendDocumentDialog({
   const calculatedFee = isInvoice && amountDue && amountDue > 0
     ? calculateCommercialCardFee(amountDue, currency)
     : 0;
+  const isRfq = documentType === "rfq";
   const effectiveAmountDue = (amountDue ?? 0) + (effectivePassProcessingFee ? calculatedFee : 0);
-  const effectiveAmountFormatted = effectiveAmountDue > 0
+  const effectiveAmountFormatted = isRfq
+    ? undefined
+    : effectiveAmountDue > 0
     ? formatMoney(effectiveAmountDue, currency)
     : amountDue != null
     ? formatMoney(amountDue, currency)

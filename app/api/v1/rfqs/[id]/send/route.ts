@@ -7,6 +7,8 @@ import { requireRole } from "@/lib/api/require-role";
 import { handleError, notFound } from "@/lib/api/response";
 import { notDeleted } from "@/lib/db/soft-delete";
 import { logAudit } from "@/lib/api/audit";
+import { buildSenderSnapshot, buildRecipientSnapshot } from "@/lib/documents/snapshots";
+import { renderRfqPdf } from "@/lib/documents/rfq-document";
 import { sendDocumentEmail } from "@/lib/email/document-sender";
 import { renderDocumentEmailHtml } from "@/lib/email/render-document-email";
 import { z } from "zod";
@@ -29,7 +31,7 @@ const sendBodySchema = z.object({
   recipientEmail: z.string().email(),
   subject: z.string().min(1),
   templateProps: templatePropsSchema,
-  attachPdf: z.boolean().default(false),
+  attachPdf: z.boolean().default(true),
 });
 
 export async function POST(
@@ -47,6 +49,12 @@ export async function POST(
         eq(requestForQuotation.organizationId, ctx.organizationId),
         notDeleted(requestForQuotation.deletedAt)
       ),
+      with: {
+        contact: true,
+        lines: {
+          orderBy: (l, { asc }) => [asc(l.sortOrder)],
+        },
+      },
     });
 
     if (!found) return notFound("Request for quotation");
@@ -61,11 +69,53 @@ export async function POST(
     const emailParsed = sendBodySchema.safeParse(rawBody);
 
     if (emailParsed.success) {
-      const { recipientEmail, subject, templateProps } = emailParsed.data;
-      const html = await renderDocumentEmailHtml(templateProps);
+      const { recipientEmail, subject, templateProps, attachPdf } = emailParsed.data;
+
+      // Never show "Amount due £0.00" on an RFQ email
+      const cleanedTemplateProps = {
+        ...templateProps,
+        documentType: "rfq",
+        amountFormatted: undefined,
+      };
+
+      const html = await renderDocumentEmailHtml(cleanedTemplateProps);
       const org = await db.query.organization.findFirst({
         where: eq(organization.id, ctx.organizationId),
       });
+
+      let pdfBuffer: Buffer | undefined;
+      let pdfFilename: string | undefined;
+
+      if (attachPdf) {
+        try {
+          const orgInfo = await buildSenderSnapshot(ctx.organizationId);
+          const contactInfo = found.contact
+            ? buildRecipientSnapshot(found.contact)
+            : { name: "Unknown" };
+
+          const buf = await renderRfqPdf(
+            {
+              rfqNumber: found.rfqNumber,
+              issueDate: found.issueDate,
+              responseDeadline: found.responseDeadline,
+              dateFormat: org?.dateFormat || null,
+              reference: found.reference,
+              notes: found.notes,
+              lines: found.lines.map((l) => ({
+                description: l.description,
+                shortDescription: l.shortDescription,
+                quantity: l.quantity,
+              })),
+            },
+            orgInfo,
+            contactInfo
+          );
+          pdfBuffer = Buffer.from(buf);
+          pdfFilename = `rfq-${found.rfqNumber}.pdf`;
+        } catch (pdfErr) {
+          console.error("[RFQ Send] Failed to render PDF:", pdfErr);
+        }
+      }
 
       await sendDocumentEmail({
         orgId: ctx.organizationId,
@@ -75,7 +125,9 @@ export async function POST(
         recipientEmail,
         subject,
         body: html,
-        attachPdf: false,
+        attachPdf: Boolean(pdfBuffer),
+        pdfBuffer,
+        pdfFilename,
         replyTo: org?.contactEmail || undefined,
       });
     }

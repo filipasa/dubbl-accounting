@@ -26,6 +26,7 @@ const documentTypeLabels: Record<string, string> = {
   credit_note: "Credit Note",
   purchase_order: "Purchase Order",
   debit_note: "Debit Note",
+  rfq: "Request for Quotation",
 };
 
 function getHeading(typeLabel: string, organizationName: string) {
@@ -48,7 +49,12 @@ export function DocumentSentEmail({
   const preview = `${typeLabel} ${documentNumber} from ${organizationName}`;
 
   const amountLabel = documentType === "quote" ? "Total" : "Amount due";
-  const dateLabel = documentType === "quote" ? "Valid until" : "Due date";
+  const dateLabel =
+    documentType === "quote"
+      ? "Valid until"
+      : documentType === "rfq"
+      ? "Response deadline"
+      : "Due date";
 
   return (
     <EmailLayout preview={preview}>
@@ -65,8 +71,8 @@ export function DocumentSentEmail({
           <Text style={message}>{personalMessage}</Text>
         )}
 
-        {/* Amount block */}
-        {amountFormatted && (
+        {/* Amount block (hidden for RFQs since pricing is being requested) */}
+        {documentType !== "rfq" && amountFormatted && (
           <Section style={amountBlock}>
             <Text style={amountLabelStyle}>{amountLabel}</Text>
             <Text style={amountValue}>{amountFormatted}</Text>
