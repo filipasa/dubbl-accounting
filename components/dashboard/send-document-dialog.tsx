@@ -204,6 +204,9 @@ export function SendDocumentDialog({
     if (documentType === "quote") {
       return { viewUrl: "#", buttonLabel: "View quote" };
     }
+    if (documentType === "rfq") {
+      return { viewUrl: "#", buttonLabel: "Submit Quotation" };
+    }
     return {};
   }, [isInvoice, selectedPaymentMethods, documentType]);
 

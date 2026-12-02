@@ -16,6 +16,7 @@ import { decimalToMinorUnits } from "@/lib/money";
 import { preloadTaxRates, calcTax } from "@/lib/api/tax-calculator";
 import { logAudit } from "@/lib/api/audit";
 import { z } from "zod";
+import { randomBytes } from "crypto";
 import { currencyCodeSchema } from "@/lib/currency/zod";
 
 const lineSchema = z.object({
@@ -171,6 +172,7 @@ export async function POST(request: Request) {
         taxTotal,
         total,
         currencyCode,
+        responseToken: randomBytes(24).toString("hex"),
         createdBy: ctx.userId,
       })
       .returning();

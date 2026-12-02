@@ -18,6 +18,20 @@ const s3 = new S3Client({
 
 const bucket = process.env.S3_BUCKET || "fixbooks";
 
+export async function uploadObject(
+  key: string,
+  body: Buffer | Uint8Array,
+  contentType: string
+) {
+  const command = new PutObjectCommand({
+    Bucket: bucket,
+    Key: key,
+    Body: body,
+    ContentType: contentType,
+  });
+  return s3.send(command);
+}
+
 export async function getUploadUrl(key: string, contentType: string) {
   const command = new PutObjectCommand({
     Bucket: bucket,

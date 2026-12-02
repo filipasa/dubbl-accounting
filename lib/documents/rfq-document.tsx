@@ -280,6 +280,23 @@ function formatQty(qtyX100: number): string {
   return Number.isInteger(val) ? String(val) : val.toFixed(2);
 }
 
+const HOMOGLYPH_MAP: Record<string, string> = {
+  "\u0410": "A", "\u0412": "B", "\u0421": "C", "\u0415": "E", "\u041D": "H",
+  "\u0406": "I", "\u041A": "K", "\u041C": "M", "\u041E": "O", "\u0420": "P",
+  "\u0422": "T", "\u0425": "X", "\u0423": "Y",
+  "\u0430": "a", "\u0435": "e", "\u0456": "i", "\u043E": "o", "\u0440": "p",
+  "\u0441": "c", "\u0443": "y", "\u0445": "x", "\u043A": "k", "\u043C": "m",
+};
+
+/**
+ * Normalizes Cyrillic homoglyphs (e.g. Cyrillic С -> Latin C) and non-WinAnsi
+ * characters so React-PDF's built-in Helvetica font never renders garbled glyphs.
+ */
+export function sanitizePdfText(text: string | null | undefined): string {
+  if (!text) return "";
+  return text.replace(/[\u0400-\u04FF]/g, (ch) => HOMOGLYPH_MAP[ch] ?? ch);
+}
+
 function RfqPdfDocument({
   rfq,
   org,
@@ -343,22 +360,22 @@ function RfqPdfDocument({
         <View style={s.partiesRow}>
           <View style={s.partyCol}>
             <Text style={s.partyHeading}>From</Text>
-            <Text style={s.partyName}>{org.name}</Text>
-            {org.address && <Text style={s.partyLine}>{org.address}</Text>}
-            {org.email && <Text style={s.partyLine}>{org.email}</Text>}
-            {org.phone && <Text style={s.partyLine}>{org.phone}</Text>}
-            {org.taxId && <Text style={s.partyLine}>VAT / Tax ID: {org.taxId}</Text>}
+            <Text style={s.partyName}>{sanitizePdfText(org.name)}</Text>
+            {org.address && <Text style={s.partyLine}>{sanitizePdfText(org.address)}</Text>}
+            {org.email && <Text style={s.partyLine}>{sanitizePdfText(org.email)}</Text>}
+            {org.phone && <Text style={s.partyLine}>{sanitizePdfText(org.phone)}</Text>}
+            {org.taxId && <Text style={s.partyLine}>VAT / Tax ID: {sanitizePdfText(org.taxId)}</Text>}
             {org.registrationNumber && (
-              <Text style={s.partyLine}>Reg: {org.registrationNumber}</Text>
+              <Text style={s.partyLine}>Reg: {sanitizePdfText(org.registrationNumber)}</Text>
             )}
           </View>
           <View style={s.partyCol}>
             <Text style={s.partyHeading}>Supplier</Text>
-            <Text style={s.partyName}>{contact.name}</Text>
-            {contact.address && <Text style={s.partyLine}>{contact.address}</Text>}
-            {contact.email && <Text style={s.partyLine}>{contact.email}</Text>}
+            <Text style={s.partyName}>{sanitizePdfText(contact.name)}</Text>
+            {contact.address && <Text style={s.partyLine}>{sanitizePdfText(contact.address)}</Text>}
+            {contact.email && <Text style={s.partyLine}>{sanitizePdfText(contact.email)}</Text>}
             {contact.taxNumber && (
-              <Text style={s.partyLine}>Tax ID: {contact.taxNumber}</Text>
+              <Text style={s.partyLine}>Tax ID: {sanitizePdfText(contact.taxNumber)}</Text>
             )}
           </View>
         </View>
@@ -380,9 +397,9 @@ function RfqPdfDocument({
           <View key={idx} style={s.tableRow} wrap={false}>
             <Text style={s.colNum}>{idx + 1}</Text>
             <View style={s.colDesc}>
-              <Text style={s.itemTitle}>{line.description}</Text>
+              <Text style={s.itemTitle}>{sanitizePdfText(line.description)}</Text>
               {line.shortDescription && (
-                <Text style={s.itemSub}>{line.shortDescription}</Text>
+                <Text style={s.itemSub}>{sanitizePdfText(line.shortDescription)}</Text>
               )}
             </View>
             <Text style={s.colQty}>{formatQty(line.quantity)}</Text>
@@ -392,7 +409,7 @@ function RfqPdfDocument({
         {rfq.notes && (
           <View style={s.notesBox} wrap={false}>
             <Text style={s.notesHeading}>Notes &amp; Requirements</Text>
-            <Text style={s.notesBody}>{rfq.notes}</Text>
+            <Text style={s.notesBody}>{sanitizePdfText(rfq.notes)}</Text>
           </View>
         )}
 

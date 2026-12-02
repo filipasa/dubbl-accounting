@@ -11,6 +11,8 @@ import { buildSenderSnapshot, buildRecipientSnapshot } from "@/lib/documents/sna
 import { renderRfqPdf } from "@/lib/documents/rfq-document";
 import { sendDocumentEmail } from "@/lib/email/document-sender";
 import { renderDocumentEmailHtml } from "@/lib/email/render-document-email";
+import { resolvePublicBaseUrl } from "@/lib/public-url";
+import { randomBytes } from "crypto";
 import { z } from "zod";
 
 const templatePropsSchema = z.object({
@@ -65,17 +67,30 @@ export async function POST(
       );
     }
 
+    // Ensure RFQ has a public response token for the supplier submission form
+    let responseToken = found.responseToken;
+    if (!responseToken) {
+      responseToken = randomBytes(24).toString("hex");
+      await db
+        .update(requestForQuotation)
+        .set({ responseToken })
+        .where(eq(requestForQuotation.id, id));
+    }
+
     const rawBody = await request.json().catch(() => ({}));
     const emailParsed = sendBodySchema.safeParse(rawBody);
 
     if (emailParsed.success) {
       const { recipientEmail, subject, templateProps, attachPdf } = emailParsed.data;
+      const baseUrl = resolvePublicBaseUrl(request);
 
-      // Never show "Amount due £0.00" on an RFQ email
+      // Never show "Amount due £0.00" on an RFQ email; include Submit Quotation button
       const cleanedTemplateProps = {
         ...templateProps,
         documentType: "rfq",
         amountFormatted: undefined,
+        viewUrl: `${baseUrl}/rfq/${responseToken}`,
+        buttonLabel: "Submit Quotation",
       };
 
       const html = await renderDocumentEmailHtml(cleanedTemplateProps);

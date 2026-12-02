@@ -55,6 +55,13 @@ export async function POST(
     );
     const today = new Date().toISOString().split("T")[0];
 
+    const noteParts = [
+      rfq.notes,
+      rfq.leadTime ? `Lead Time: ${rfq.leadTime}` : null,
+      rfq.supplierQuoteRef ? `Supplier Quote Ref: ${rfq.supplierQuoteRef}` : null,
+      rfq.supplierNotes ? `Supplier Notes: ${rfq.supplierNotes}` : null,
+    ].filter(Boolean);
+
     const [po] = await db
       .insert(purchaseOrder)
       .values({
@@ -63,9 +70,9 @@ export async function POST(
         poNumber,
         issueDate: today,
         deliveryDate: rfq.responseDeadline,
-        reference: rfq.reference || rfq.rfqNumber,
-        notes: rfq.notes,
-        subtotal: rfq.subtotal,
+        reference: rfq.supplierQuoteRef || rfq.reference || rfq.rfqNumber,
+        notes: noteParts.length > 0 ? noteParts.join("\n") : null,
+        subtotal: rfq.subtotal + (rfq.deliveryFee || 0),
         taxTotal: rfq.taxTotal,
         total: rfq.total,
         currencyCode: rfq.currencyCode,
@@ -73,20 +80,36 @@ export async function POST(
       })
       .returning();
 
-    if (rfq.lines.length > 0) {
-      await db.insert(purchaseOrderLine).values(
-        rfq.lines.map((l) => ({
-          purchaseOrderId: po.id,
-          description: l.description,
-          quantity: l.quantity,
-          unitPrice: l.unitPrice,
-          accountId: l.accountId,
-          taxRateId: l.taxRateId,
-          taxAmount: l.taxAmount,
-          amount: l.amount,
-          sortOrder: l.sortOrder,
-        }))
-      );
+    const poLines = rfq.lines.map((l) => ({
+      purchaseOrderId: po.id,
+      description: l.shortDescription
+        ? `${l.description}\n${l.shortDescription}`
+        : l.description,
+      quantity: l.quantity,
+      unitPrice: l.unitPrice,
+      accountId: l.accountId,
+      taxRateId: l.taxRateId,
+      taxAmount: l.taxAmount,
+      amount: l.amount,
+      sortOrder: l.sortOrder,
+    }));
+
+    if (rfq.deliveryFee && rfq.deliveryFee > 0) {
+      poLines.push({
+        purchaseOrderId: po.id,
+        description: "Delivery",
+        quantity: 100,
+        unitPrice: rfq.deliveryFee,
+        accountId: rfq.lines[0]?.accountId || null,
+        taxRateId: rfq.lines[0]?.taxRateId || null,
+        taxAmount: 0,
+        amount: rfq.deliveryFee,
+        sortOrder: poLines.length,
+      });
+    }
+
+    if (poLines.length > 0) {
+      await db.insert(purchaseOrderLine).values(poLines);
     }
 
     await db

@@ -13,6 +13,8 @@ import {
   XCircle,
   FileQuestion,
   Download,
+  Link2,
+  Paperclip,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -52,8 +54,16 @@ interface RfqDetail {
   notes: string | null;
   subtotal: number;
   taxTotal: number;
+  deliveryFee?: number;
   total: number;
   currencyCode: string;
+  responseToken?: string | null;
+  supplierQuoteRef?: string | null;
+  leadTime?: string | null;
+  quoteValidUntil?: string | null;
+  supplierNotes?: string | null;
+  attachmentName?: string | null;
+  receivedAt?: string | null;
   convertedPoId: string | null;
   convertedPo?: { id: string; poNumber: string; status: string } | null;
   contact: { name: string; email: string | null } | null;
@@ -510,6 +520,21 @@ export default function RfqDetailPage() {
             {downloadingPdf ? "Downloading..." : "Download PDF"}
           </Button>
 
+          {rfq.responseToken && rfq.status !== "converted" && rfq.status !== "cancelled" && (
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                const link = `${window.location.origin}/rfq/${rfq.responseToken}`;
+                navigator.clipboard.writeText(link);
+                toast.success("Supplier quote link copied to clipboard");
+              }}
+            >
+              <Link2 className="mr-2 size-4" />
+              Copy Supplier Link
+            </Button>
+          )}
+
           {canEdit && (
             <Button
               variant="outline"
@@ -701,6 +726,14 @@ export default function RfqDetailPage() {
                   {formatMoney(rfq.subtotal, currency)}
                 </span>
               </div>
+              {(rfq.deliveryFee || 0) > 0 && (
+                <div className="flex justify-between text-sm">
+                  <span className="text-muted-foreground">Delivery Fee</span>
+                  <span className="font-mono tabular-nums">
+                    {formatMoney(rfq.deliveryFee || 0, currency)}
+                  </span>
+                </div>
+              )}
               {rfq.taxTotal > 0 && (
                 <div className="flex justify-between text-sm">
                   <span className="text-muted-foreground">Tax</span>
@@ -719,6 +752,92 @@ export default function RfqDetailPage() {
             </div>
           </div>
         </div>
+
+        {(rfq.leadTime ||
+          rfq.supplierQuoteRef ||
+          rfq.quoteValidUntil ||
+          rfq.supplierNotes ||
+          rfq.attachmentName ||
+          (rfq.deliveryFee || 0) > 0) && (
+          <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/30 dark:bg-emerald-950/15 p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-xs font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">
+                Supplier Quotation Response
+              </p>
+              {rfq.receivedAt && (
+                <span className="text-xs text-muted-foreground">
+                  Submitted {formatDate(rfq.receivedAt)}
+                </span>
+              )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-4">
+              {rfq.leadTime && (
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Lead Time</p>
+                  <p className="text-sm font-medium mt-0.5">{rfq.leadTime}</p>
+                </div>
+              )}
+              {(rfq.deliveryFee || 0) > 0 && (
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Delivery Fee</p>
+                  <p className="text-sm font-mono font-medium mt-0.5">
+                    {formatMoney(rfq.deliveryFee || 0, currency)}
+                  </p>
+                </div>
+              )}
+              {rfq.supplierQuoteRef && (
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Supplier Quote Ref</p>
+                  <p className="text-sm font-medium mt-0.5">{rfq.supplierQuoteRef}</p>
+                </div>
+              )}
+              {rfq.quoteValidUntil && (
+                <div>
+                  <p className="text-[11px] text-muted-foreground">Quote Valid Until</p>
+                  <p className="text-sm font-medium mt-0.5">
+                    {formatDate(rfq.quoteValidUntil)}
+                  </p>
+                </div>
+              )}
+            </div>
+            {rfq.supplierNotes && (
+              <div>
+                <p className="text-[11px] text-muted-foreground">Supplier Notes</p>
+                <p className="text-sm mt-0.5 whitespace-pre-wrap">{rfq.supplierNotes}</p>
+              </div>
+            )}
+            {rfq.attachmentName && (
+              <div>
+                <p className="text-[11px] text-muted-foreground mb-1.5">Attached Quotation</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={async () => {
+                    if (!orgId) return;
+                    const res = await fetch(`/api/v1/rfqs/${id}/attachment`, {
+                      headers: { "x-organization-id": orgId },
+                    });
+                    if (!res.ok) {
+                      toast.error("Failed to download attachment");
+                      return;
+                    }
+                    const blob = await res.blob();
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement("a");
+                    a.href = url;
+                    a.download = rfq.attachmentName || "supplier-quote";
+                    a.click();
+                    URL.revokeObjectURL(url);
+                  }}
+                >
+                  <Paperclip className="mr-2 size-3.5" />
+                  {rfq.attachmentName}
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
 
         {(rfq.reference || rfq.notes) && (
           <div className="rounded-lg border bg-card p-5 space-y-3">

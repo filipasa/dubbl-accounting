@@ -1,7 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { renderRfqPdf } from "../lib/documents/rfq-document";
+import { renderRfqPdf, sanitizePdfText } from "../lib/documents/rfq-document";
 import { renderDocumentEmailHtml } from "../lib/email/render-document-email";
+
+test("sanitizePdfText normalizes Cyrillic homoglyphs like VIP MASTER LLС to VIP MASTER LLC", () => {
+  assert.equal(sanitizePdfText("VIP MASTER LL\u0421"), "VIP MASTER LLC");
+  assert.equal(sanitizePdfText("VIP MASTER LLC"), "VIP MASTER LLC");
+});
 
 test("renderRfqPdf renders a valid PDF buffer for an RFQ", async () => {
   const buf = await renderRfqPdf(
@@ -43,7 +48,18 @@ test("renderDocumentEmailHtml omits Amount due and £0.00 for RFQ emails", async
     amountFormatted: "£0.00",
     issueDateFormatted: "02/12/2026",
     dueDateFormatted: "10/12/2026",
+    viewUrl: "https://www.fixbooks.io/rfq/testtoken1234567890",
+    buttonLabel: "Submit Quotation",
   });
+
+  assert.ok(
+    html.includes("Submit Quotation"),
+    "Should include Submit Quotation button in RFQ email"
+  );
+  assert.ok(
+    html.includes("https://www.fixbooks.io/rfq/testtoken1234567890"),
+    "Should include public RFQ submission link"
+  );
 
   assert.ok(
     html.includes("request for quotation"),
