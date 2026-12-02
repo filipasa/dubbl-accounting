@@ -4,10 +4,17 @@ import {
   requestForQuotation,
   requestForQuotationLine,
   organization,
+  emailConfig,
+  member,
+  users,
 } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { notDeleted } from "@/lib/db/soft-delete";
-import { decimalToMinorUnits } from "@/lib/money";
+import { decimalToMinorUnits, formatMoney } from "@/lib/money";
+import { formatDate } from "@/lib/date";
+import { resolvePublicBaseUrl } from "@/lib/public-url";
+import { sendPlatformEmail } from "@/lib/email/resend-client";
+import { sendEmail } from "@/lib/email/smtp-client";
 import { uploadObject } from "@/lib/s3";
 import { z } from "zod";
 
@@ -126,6 +133,7 @@ export async function POST(
         notDeleted(requestForQuotation.deletedAt)
       ),
       with: {
+        contact: { columns: { id: true, name: true, email: true } },
         lines: { orderBy: (l, { asc }) => [asc(l.sortOrder)] },
       },
     });
@@ -199,6 +207,7 @@ export async function POST(
     let attachmentName = rfq.attachmentName;
     let attachmentKey = rfq.attachmentKey;
     let attachmentContentType = rfq.attachmentContentType;
+    let uploadedFileBuffer: Buffer | undefined;
 
     if (uploadedFile) {
       if (uploadedFile.size > MAX_FILE_BYTES) {
@@ -216,6 +225,7 @@ export async function POST(
       }
 
       const fileBuf = Buffer.from(await uploadedFile.arrayBuffer());
+      uploadedFileBuffer = fileBuf;
       const safeName = uploadedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
       const s3Key = `rfqs/${rfq.organizationId}/${rfq.id}/${Date.now()}-${safeName}`;
 
@@ -283,6 +293,137 @@ export async function POST(
       })
       .where(eq(requestForQuotation.id, rfq.id))
       .returning();
+
+    // Send email notification to the buyer organization confirming the supplier's quotation
+    try {
+      const org = await db.query.organization.findFirst({
+        where: eq(organization.id, rfq.organizationId),
+        columns: { name: true, contactEmail: true },
+      });
+      const smtp = await db.query.emailConfig.findFirst({
+        where: eq(emailConfig.organizationId, rfq.organizationId),
+      });
+
+      const isDeliverable = (email: string | null | undefined): email is string =>
+        Boolean(
+          email &&
+            email.includes("@") &&
+            !email.endsWith(".local") &&
+            !email.endsWith(".dev") &&
+            !email.endsWith(".example")
+        );
+
+      const recipientSet = new Set<string>();
+      if (isDeliverable(org?.contactEmail)) recipientSet.add(org.contactEmail);
+      if (smtp?.isVerified && isDeliverable(smtp.fromEmail)) recipientSet.add(smtp.fromEmail);
+
+      if (rfq.createdBy) {
+        const creator = await db.query.users.findFirst({
+          where: eq(users.id, rfq.createdBy),
+          columns: { email: true },
+        });
+        if (isDeliverable(creator?.email)) recipientSet.add(creator.email);
+      }
+
+      if (recipientSet.size === 0) {
+        const orgMembers = await db
+          .select({ email: users.email, role: member.role })
+          .from(member)
+          .innerJoin(users, eq(member.userId, users.id))
+          .where(eq(member.organizationId, rfq.organizationId));
+        for (const m of orgMembers) {
+          if ((m.role === "owner" || m.role === "admin") && isDeliverable(m.email)) {
+            recipientSet.add(m.email);
+          }
+        }
+        if (recipientSet.size === 0) {
+          for (const m of orgMembers) {
+            if (isDeliverable(m.email)) recipientSet.add(m.email);
+          }
+        }
+      }
+
+      if (recipientSet.size > 0) {
+        const supplierName = rfq.contact?.name || "Supplier";
+        const baseUrl = resolvePublicBaseUrl(request);
+        const rfqUrl = `${baseUrl}/purchases/rfqs/${rfq.id}`;
+        const esc = (s: string) =>
+          s
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;");
+
+        const detailRows = [
+          `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Supplier</td><td style="padding:6px 0;font-weight:600;color:#111827;">${esc(supplierName)}</td></tr>`,
+          `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Quoted Total</td><td style="padding:6px 0;font-weight:600;color:#111827;">${esc(formatMoney(total, currencyCode))}</td></tr>`,
+          deliveryFeeMinor > 0
+            ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Delivery Fee</td><td style="padding:6px 0;color:#111827;">${esc(formatMoney(deliveryFeeMinor, currencyCode))}</td></tr>`
+            : "",
+          leadTime
+            ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Lead Time</td><td style="padding:6px 0;color:#111827;">${esc(leadTime)}</td></tr>`
+            : "",
+          supplierQuoteRef
+            ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Supplier Quote Ref</td><td style="padding:6px 0;color:#111827;">${esc(supplierQuoteRef)}</td></tr>`
+            : "",
+          quoteValidUntil
+            ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Valid Until</td><td style="padding:6px 0;color:#111827;">${esc(formatDate(quoteValidUntil))}</td></tr>`
+            : "",
+          attachmentName
+            ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Attachment</td><td style="padding:6px 0;color:#111827;">${esc(attachmentName)}</td></tr>`
+            : "",
+        ]
+          .filter(Boolean)
+          .join("");
+
+        const html = `
+          <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
+            <p style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#059669;margin:0 0 6px;">Supplier Quotation Received</p>
+            <h1 style="font-size:20px;margin:0 0 12px;">${esc(rfq.rfqNumber)} — ${esc(supplierName)}</h1>
+            <p style="font-size:14px;color:#4b5563;line-height:1.5;margin:0 0 20px;">
+              <strong>${esc(supplierName)}</strong> has submitted their quotation for <strong>${esc(rfq.rfqNumber)}</strong>.
+            </p>
+            <table style="width:100%;border-collapse:collapse;font-size:14px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:20px;">
+              ${detailRows}
+            </table>
+            ${
+              supplierNotes
+                ? `<div style="background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:12px 14px;margin-bottom:20px;">
+                    <p style="font-size:12px;font-weight:600;color:#6b7280;margin:0 0 4px;">Supplier Notes</p>
+                    <p style="font-size:13px;color:#374151;margin:0;white-space:pre-wrap;">${esc(supplierNotes)}</p>
+                  </div>`
+                : ""
+            }
+            <a href="${rfqUrl}" style="display:inline-block;background:#059669;color:#ffffff;text-decoration:none;font-size:14px;font-weight:500;padding:11px 22px;border-radius:6px;">
+              Review RFQ in Fixbooks
+            </a>
+          </div>
+        `;
+
+        const subject = `Quotation Received: ${rfq.rfqNumber} from ${supplierName}`;
+        const attachments =
+          uploadedFileBuffer && attachmentName
+            ? [{ filename: attachmentName, content: uploadedFileBuffer }]
+            : undefined;
+
+        for (const to of recipientSet) {
+          if (smtp && smtp.isVerified) {
+            await sendEmail(smtp, { to, subject, html, attachments });
+          } else {
+            await sendPlatformEmail({
+              to,
+              subject,
+              html,
+              from: process.env.EMAIL_FROM || "Fixbooks <noreply@fixbooks.io>",
+              replyTo: rfq.contact?.email || undefined,
+              attachments,
+            });
+          }
+        }
+      }
+    } catch (notifyErr) {
+      console.error("[Public RFQ POST] Failed to send confirmation email:", notifyErr);
+    }
 
     return NextResponse.json({
       success: true,

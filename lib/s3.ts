@@ -49,6 +49,25 @@ export async function getDownloadUrl(key: string, expiresIn = 300) {
   return getSignedUrl(s3, command, { expiresIn });
 }
 
+export async function getObjectBuffer(key: string): Promise<{
+  buffer: Buffer;
+  contentType: string | undefined;
+}> {
+  const command = new GetObjectCommand({
+    Bucket: bucket,
+    Key: key,
+  });
+  const res = await s3.send(command);
+  const bytes = await res.Body?.transformToByteArray();
+  if (!bytes) {
+    throw new Error("Empty S3 object");
+  }
+  return {
+    buffer: Buffer.from(bytes),
+    contentType: res.ContentType,
+  };
+}
+
 export async function deleteObject(key: string) {
   const command = new DeleteObjectCommand({
     Bucket: bucket,
