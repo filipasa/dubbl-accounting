@@ -12,6 +12,7 @@ import { handleError, notFound } from "@/lib/api/response";
 import { notDeleted } from "@/lib/db/soft-delete";
 import { logAudit } from "@/lib/api/audit";
 import { getNextNumber } from "@/lib/api/numbering";
+import { computeDueDateFromLeadTime } from "@/lib/purchases/lead-time";
 
 export async function POST(
   request: Request,
@@ -54,6 +55,10 @@ export async function POST(
       "PO"
     );
     const today = new Date().toISOString().split("T")[0];
+    const computedDueDate =
+      computeDueDateFromLeadTime(today, rfq.leadTime) ??
+      rfq.responseDeadline ??
+      null;
 
     const noteParts = [
       rfq.notes,
@@ -69,7 +74,7 @@ export async function POST(
         contactId: rfq.contactId,
         poNumber,
         issueDate: today,
-        deliveryDate: rfq.responseDeadline,
+        deliveryDate: computedDueDate,
         reference: rfq.supplierQuoteRef || rfq.reference || rfq.rfqNumber,
         notes: noteParts.length > 0 ? noteParts.join("\n") : null,
         subtotal: rfq.subtotal + (rfq.deliveryFee || 0),

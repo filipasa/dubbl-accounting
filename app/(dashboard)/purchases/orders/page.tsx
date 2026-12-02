@@ -91,13 +91,20 @@ function buildColumns(): Column<PO>[] {
     },
     {
       key: "delivery",
-      header: "Delivery",
+      header: "Due Date",
       className: "w-28",
-      render: (r) => (
-        <span className="text-sm">
-          {r.deliveryDate ? formatDate(r.deliveryDate) : "-"}
-        </span>
-      ),
+      render: (r) => {
+        if (!r.deliveryDate) return <span className="text-sm text-muted-foreground">-</span>;
+        const today = new Date().toISOString().split("T")[0];
+        const isOverdue =
+          r.deliveryDate < today &&
+          (r.status === "draft" || r.status === "sent" || r.status === "partial");
+        return (
+          <span className={`text-sm ${isOverdue ? "font-medium text-red-600 dark:text-red-400" : ""}`}>
+            {formatDate(r.deliveryDate)}
+          </span>
+        );
+      },
     },
     {
       key: "status",

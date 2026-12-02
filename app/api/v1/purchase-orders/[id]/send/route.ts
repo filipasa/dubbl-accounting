@@ -165,7 +165,7 @@ export async function POST(
               partyLabel: "Supplier",
               amountLabel: "Order total",
               taxLabel: taxLabel ?? undefined,
-              dateLabel: found.deliveryDate ? "Delivery date" : null,
+              dateLabel: found.deliveryDate ? "Due date" : null,
               summaryNoun: null,
             }
           );
