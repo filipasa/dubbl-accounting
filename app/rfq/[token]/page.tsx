@@ -199,6 +199,7 @@ export default function PublicRfqResponsePage() {
               rfq: {
                 ...prev.rfq,
                 status: "received",
+                receivedAt: resJson.rfq?.receivedAt ?? new Date().toISOString(),
                 currencyCode: resJson.rfq?.currencyCode || currencyCode,
                 subtotal: resJson.rfq?.subtotal ?? summary.subtotal,
                 deliveryFee: resJson.rfq?.deliveryFee ?? summary.delivery,
@@ -209,6 +210,15 @@ export default function PublicRfqResponsePage() {
                 supplierQuoteRef: resJson.rfq?.supplierQuoteRef ?? (supplierQuoteRef || null),
                 supplierNotes: resJson.rfq?.supplierNotes ?? (supplierNotes || null),
                 attachmentName: resJson.rfq?.attachmentName ?? prev.rfq.attachmentName,
+                lines: prev.rfq.lines.map((l) => {
+                  const priceMajor = Math.max(0, parseFloat(unitPrices[l.id] || "0") || 0);
+                  const qty = l.quantity / 100;
+                  return {
+                    ...l,
+                    unitPrice: Math.round(priceMajor * 100),
+                    amount: Math.round(qty * priceMajor * 100),
+                  };
+                }),
               },
             }
           : prev
@@ -251,6 +261,8 @@ export default function PublicRfqResponsePage() {
 
   const { rfq, organization } = data;
   const isClosed = rfq.status === "converted" || rfq.status === "cancelled";
+  const isLockedSubmitted = submitted || rfq.status === "received";
+  const isReopenedForRevision = rfq.status === "sent" && Boolean(rfq.receivedAt);
 
   const statusBadgeClass =
     rfq.status === "received"
@@ -347,53 +359,141 @@ export default function PublicRfqResponsePage() {
           </div>
         )}
 
-        {/* Success Confirmation */}
-        {submitted ? (
-          <div className="rounded-xl border border-emerald-200 bg-white p-8 text-center shadow-sm space-y-4">
-            <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
-              <CheckCircle2 className="size-7" />
-            </div>
-            <div className="space-y-1">
+        {/* Reopened for Revision Banner */}
+        {isReopenedForRevision && !isLockedSubmitted && !isClosed && (
+          <div className="rounded-xl border border-blue-200 bg-blue-50 p-4 text-sm text-blue-800">
+            This RFQ has been reopened for revision by {organization.name}. Your previous quotation is pre-filled below — update any details and submit again.
+          </div>
+        )}
+
+        {/* Locked / Submitted Read-Only Receipt */}
+        {isLockedSubmitted ? (
+          <div className="rounded-xl border border-emerald-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
+            <div className="text-center space-y-2">
+              <div className="mx-auto flex size-12 items-center justify-center rounded-full bg-emerald-100 text-emerald-600">
+                <CheckCircle2 className="size-7" />
+              </div>
               <h2 className="text-xl font-semibold text-gray-900">
-                Quotation Submitted!
+                Quotation Submitted
               </h2>
               <p className="text-sm text-gray-500">
-                Thank you. Your pricing and details for{" "}
+                Your pricing and details for{" "}
                 <span className="font-medium text-gray-800">{rfq.rfqNumber}</span>{" "}
-                have been sent to {organization.name}.
+                have been received by {organization.name}
+                {rfq.receivedAt ? ` on ${formatDate(rfq.receivedAt)}` : ""}.
               </p>
             </div>
-            <div className="mx-auto max-w-sm rounded-lg border border-gray-200 bg-gray-50 p-4 text-left text-sm space-y-1.5">
-              <div className="flex justify-between">
-                <span className="text-gray-500">Quoted Total</span>
-                <span className="font-mono font-semibold text-gray-900">
-                  {formatMoney(rfq.total, currencyCode)}
-                </span>
+
+            {/* Submitted Line Items */}
+            <div className="rounded-lg border border-gray-200 overflow-hidden">
+              <div className="bg-gray-50 px-4 py-2.5 border-b border-gray-200 text-xs font-semibold uppercase tracking-wider text-gray-500">
+                Submitted Pricing
               </div>
-              {rfq.leadTime && (
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Lead Time</span>
-                  <span className="font-medium text-gray-900">{rfq.leadTime}</span>
+              <div className="divide-y divide-gray-200">
+                {rfq.lines.map((line, idx) => (
+                  <div
+                    key={line.id}
+                    className="px-4 py-3 flex items-start justify-between gap-4 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="font-medium text-gray-900">
+                        {idx + 1}. {line.description}
+                      </p>
+                      {line.shortDescription && (
+                        <p className="text-xs text-gray-500 mt-0.5 whitespace-pre-wrap">
+                          {line.shortDescription}
+                        </p>
+                      )}
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        Qty: {line.quantity / 100} × {formatMoney(line.unitPrice, currencyCode)}
+                      </p>
+                    </div>
+                    <p className="font-mono font-medium text-gray-900 shrink-0">
+                      {formatMoney(line.amount, currencyCode)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            {/* Totals & Metadata */}
+            <div className="rounded-lg border border-gray-200 bg-gray-50 p-4 text-sm space-y-1.5">
+              <div className="flex justify-between text-gray-600">
+                <span>Items Subtotal</span>
+                <span className="font-mono">{formatMoney(rfq.subtotal, currencyCode)}</span>
+              </div>
+              {rfq.deliveryFee > 0 && (
+                <div className="flex justify-between text-gray-600">
+                  <span>Delivery / Shipping</span>
+                  <span className="font-mono">{formatMoney(rfq.deliveryFee, currencyCode)}</span>
                 </div>
               )}
-              {rfq.attachmentName && (
-                <div className="flex justify-between">
-                  <span className="text-gray-500">Attachment</span>
-                  <span className="font-medium text-gray-900 truncate max-w-[180px]">
-                    {rfq.attachmentName}
-                  </span>
+              {rfq.taxTotal > 0 && (
+                <div className="flex justify-between text-gray-600">
+                  <span>VAT / Tax</span>
+                  <span className="font-mono">{formatMoney(rfq.taxTotal, currencyCode)}</span>
+                </div>
+              )}
+              <div className="flex justify-between pt-2 border-t border-gray-200 font-semibold text-gray-900">
+                <span>Quoted Total</span>
+                <span className="font-mono">{formatMoney(rfq.total, currencyCode)}</span>
+              </div>
+
+              {(rfq.leadTime || rfq.supplierQuoteRef || rfq.quoteValidUntil || rfq.attachmentName) && (
+                <div className="pt-3 mt-2 border-t border-gray-200 space-y-1.5 text-xs">
+                  {rfq.leadTime && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Lead Time</span>
+                      <span className="font-medium text-gray-900">{rfq.leadTime}</span>
+                    </div>
+                  )}
+                  {rfq.supplierQuoteRef && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Your Quote Ref</span>
+                      <span className="font-medium text-gray-900">{rfq.supplierQuoteRef}</span>
+                    </div>
+                  )}
+                  {rfq.quoteValidUntil && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Valid Until</span>
+                      <span className="font-medium text-gray-900">
+                        {formatDate(rfq.quoteValidUntil)}
+                      </span>
+                    </div>
+                  )}
+                  {rfq.attachmentName && (
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Attachment</span>
+                      <span className="font-medium text-gray-900 truncate max-w-[220px]">
+                        {rfq.attachmentName}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
-              onClick={() => setSubmitted(false)}
-            >
-              Edit / Update Quotation
-            </Button>
+
+            {rfq.supplierNotes && (
+              <div className="rounded-lg border border-gray-200 bg-gray-50 p-3.5 text-xs text-gray-700 whitespace-pre-wrap">
+                <span className="font-semibold text-gray-900 block mb-1">Your Notes</span>
+                {rfq.supplierNotes}
+              </div>
+            )}
+
+            <p className="text-center text-xs text-gray-500">
+              This quotation is locked. If you need to make a revision, please contact{" "}
+              {organization.email ? (
+                <a
+                  href={`mailto:${organization.email}?subject=${encodeURIComponent(`Revision Request: ${rfq.rfqNumber}`)}`}
+                  className="font-medium text-emerald-700 underline hover:text-emerald-800"
+                >
+                  {organization.name} ({organization.email})
+                </a>
+              ) : (
+                <span className="font-medium text-gray-700">{organization.name}</span>
+              )}
+              .
+            </p>
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">

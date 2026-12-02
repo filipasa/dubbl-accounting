@@ -145,17 +145,25 @@ export async function POST(
       );
     }
 
-    if (rfq.status === "converted" || rfq.status === "cancelled") {
+    if (
+      rfq.status === "received" ||
+      rfq.status === "converted" ||
+      rfq.status === "cancelled"
+    ) {
       return NextResponse.json(
         {
           error:
-            rfq.status === "converted"
+            rfq.status === "received"
+              ? "This quotation has already been submitted and locked. Please contact the buyer if you need to submit a revision."
+              : rfq.status === "converted"
               ? "This RFQ has already been accepted and converted to a Purchase Order."
               : "This RFQ has been cancelled and is no longer accepting quotes.",
         },
         { status: 400 }
       );
     }
+
+    const isRevision = Boolean(rfq.receivedAt);
 
     const contentType = request.headers.get("content-type") || "";
     let linesInput: Array<{ id: string; unitPrice: number }> = [];
@@ -378,10 +386,10 @@ export async function POST(
 
         const html = `
           <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;max-width:560px;margin:0 auto;padding:24px;color:#111827;">
-            <p style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#059669;margin:0 0 6px;">Supplier Quotation Received</p>
+            <p style="font-size:12px;font-weight:600;text-transform:uppercase;letter-spacing:0.06em;color:#059669;margin:0 0 6px;">${isRevision ? "Revised Supplier Quotation Received" : "Supplier Quotation Received"}</p>
             <h1 style="font-size:20px;margin:0 0 12px;">${esc(rfq.rfqNumber)} — ${esc(supplierName)}</h1>
             <p style="font-size:14px;color:#4b5563;line-height:1.5;margin:0 0 20px;">
-              <strong>${esc(supplierName)}</strong> has submitted their quotation for <strong>${esc(rfq.rfqNumber)}</strong>.
+              <strong>${esc(supplierName)}</strong> has submitted ${isRevision ? "a revised" : "their"} quotation for <strong>${esc(rfq.rfqNumber)}</strong>.
             </p>
             <table style="width:100%;border-collapse:collapse;font-size:14px;background:#f9fafb;border:1px solid #e5e7eb;border-radius:8px;padding:12px;margin-bottom:20px;">
               ${detailRows}
@@ -400,7 +408,7 @@ export async function POST(
           </div>
         `;
 
-        const subject = `Quotation Received: ${rfq.rfqNumber} from ${supplierName}`;
+        const subject = `${isRevision ? "Revised Quotation Received" : "Quotation Received"}: ${rfq.rfqNumber} from ${supplierName}`;
         const attachments =
           uploadedFileBuffer && attachmentName
             ? [{ filename: attachmentName, content: uploadedFileBuffer }]

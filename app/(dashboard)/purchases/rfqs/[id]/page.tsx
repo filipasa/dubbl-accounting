@@ -15,6 +15,7 @@ import {
   Download,
   Link2,
   Paperclip,
+  RotateCcw,
 } from "lucide-react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { Badge } from "@/components/ui/badge";
@@ -425,6 +426,34 @@ export default function RfqDetailPage() {
     }
   }
 
+  async function handleReopen() {
+    if (!orgId) return;
+    const ok = await confirm({
+      title: "Reopen RFQ for supplier revision?",
+      description:
+        "This will unlock the supplier's quotation link so they can update and resubmit their quote. Their current pricing will remain pre-filled.",
+      confirmLabel: "Reopen for Revision",
+    });
+    if (!ok) return;
+
+    setActing(true);
+    try {
+      const res = await fetch(`/api/v1/rfqs/${id}/reopen`, {
+        method: "POST",
+        headers: { "x-organization-id": orgId },
+      });
+      if (res.ok) {
+        toast.success("RFQ reopened — supplier can now submit a revised quotation");
+        fetchRfq();
+      } else {
+        const err = await res.json().catch(() => ({}));
+        toast.error(err.error || "Failed to reopen RFQ");
+      }
+    } finally {
+      setActing(false);
+    }
+  }
+
   async function handleCancel() {
     if (!orgId) return;
     const ok = await confirm({
@@ -614,6 +643,15 @@ export default function RfqDetailPage() {
 
           {rfq.status === "received" && (
             <>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={handleReopen}
+                disabled={acting}
+              >
+                <RotateCcw className="mr-2 size-4" />
+                Reopen for Revision
+              </Button>
               <Button
                 size="sm"
                 onClick={handleConvert}
