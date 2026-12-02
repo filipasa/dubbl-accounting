@@ -26,7 +26,7 @@ import { formatDate } from "@/lib/date";
 interface SendDocumentDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  documentType: "invoice" | "quote" | "credit_note" | "purchase_order" | "debit_note";
+  documentType: "invoice" | "quote" | "credit_note" | "purchase_order" | "debit_note" | "rfq";
   documentId: string;
   documentNumber: string;
   contactEmail?: string | null;
@@ -47,6 +47,7 @@ const documentTypeLabels: Record<string, string> = {
   credit_note: "Credit Note",
   purchase_order: "Purchase Order",
   debit_note: "Debit Note",
+  rfq: "Request for Quotation",
 };
 
 // Document types that have a server route which renders the document itself

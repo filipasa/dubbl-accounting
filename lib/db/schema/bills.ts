@@ -49,6 +49,14 @@ export const requisitionStatusEnum = pgEnum("requisition_status", [
   "converted",
 ]);
 
+export const rfqStatusEnum = pgEnum("rfq_status", [
+  "draft",
+  "sent",
+  "received",
+  "converted",
+  "cancelled",
+]);
+
 export const landedCostAllocationMethodEnum = pgEnum("landed_cost_allocation_method", [
   "by_value",
   "by_quantity",
@@ -242,6 +250,43 @@ export const purchaseRequisitionLine = pgTable("purchase_requisition_line", {
   sortOrder: integer("sort_order").notNull().default(0),
 });
 
+// Request for Quotation (RFQ)
+export const requestForQuotation = pgTable("request_for_quotation", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  organizationId: uuid("organization_id").notNull().references(() => organization.id, { onDelete: "cascade" }),
+  contactId: uuid("contact_id").notNull().references(() => contact.id),
+  rfqNumber: text("rfq_number").notNull(),
+  issueDate: date("issue_date").notNull(),
+  responseDeadline: date("response_deadline"),
+  status: rfqStatusEnum("status").notNull().default("draft"),
+  reference: text("reference"),
+  notes: text("notes"),
+  subtotal: integer("subtotal").notNull().default(0),
+  taxTotal: integer("tax_total").notNull().default(0),
+  total: integer("total").notNull().default(0),
+  currencyCode: text("currency_code").notNull().default("GBP"),
+  sentAt: timestamp("sent_at", { mode: "date" }),
+  receivedAt: timestamp("received_at", { mode: "date" }),
+  convertedPoId: uuid("converted_po_id").references(() => purchaseOrder.id),
+  createdBy: uuid("created_by").references(() => users.id),
+  createdAt: timestamp("created_at", { mode: "date" }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow().notNull(),
+  deletedAt: timestamp("deleted_at", { mode: "date" }),
+});
+
+export const requestForQuotationLine = pgTable("request_for_quotation_line", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  rfqId: uuid("rfq_id").notNull().references(() => requestForQuotation.id, { onDelete: "cascade" }),
+  description: text("description").notNull(),
+  quantity: integer("quantity").notNull().default(100),
+  unitPrice: integer("unit_price").notNull().default(0),
+  accountId: uuid("account_id").references(() => chartAccount.id),
+  taxRateId: uuid("tax_rate_id").references(() => taxRate.id),
+  taxAmount: integer("tax_amount").notNull().default(0),
+  amount: integer("amount").notNull().default(0),
+  sortOrder: integer("sort_order").notNull().default(0),
+});
+
 // Landed Cost Allocation
 export const landedCostAllocation = pgTable("landed_cost_allocation", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -396,6 +441,20 @@ export const purchaseRequisitionLineRelations = relations(purchaseRequisitionLin
   requisition: one(purchaseRequisition, { fields: [purchaseRequisitionLine.requisitionId], references: [purchaseRequisition.id] }),
   account: one(chartAccount, { fields: [purchaseRequisitionLine.accountId], references: [chartAccount.id] }),
   taxRate: one(taxRate, { fields: [purchaseRequisitionLine.taxRateId], references: [taxRate.id] }),
+}));
+
+export const requestForQuotationRelations = relations(requestForQuotation, ({ one, many }) => ({
+  organization: one(organization, { fields: [requestForQuotation.organizationId], references: [organization.id] }),
+  contact: one(contact, { fields: [requestForQuotation.contactId], references: [contact.id] }),
+  convertedPo: one(purchaseOrder, { fields: [requestForQuotation.convertedPoId], references: [purchaseOrder.id] }),
+  createdByUser: one(users, { fields: [requestForQuotation.createdBy], references: [users.id] }),
+  lines: many(requestForQuotationLine),
+}));
+
+export const requestForQuotationLineRelations = relations(requestForQuotationLine, ({ one }) => ({
+  rfq: one(requestForQuotation, { fields: [requestForQuotationLine.rfqId], references: [requestForQuotation.id] }),
+  account: one(chartAccount, { fields: [requestForQuotationLine.accountId], references: [chartAccount.id] }),
+  taxRate: one(taxRate, { fields: [requestForQuotationLine.taxRateId], references: [taxRate.id] }),
 }));
 
 export const landedCostAllocationRelations = relations(landedCostAllocation, ({ one, many }) => ({

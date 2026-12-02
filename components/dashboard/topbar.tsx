@@ -68,6 +68,7 @@ const LABELS: Record<string, string> = {
   bills: "Bills",
   expenses: "Expenses",
   orders: "Purchase Orders",
+  rfqs: "RFQs",
   requisitions: "Requisitions",
   "vendor-spend": "Vendor Spend",
   "debit-notes": "Supplier Credits",
@@ -187,7 +188,7 @@ function getLabel(segment: string): string {
   return LABELS[segment] || segment;
 }
 
-type DrawerType = "contact" | "project" | "invoice" | "bill" | "entry" | "inventory" | "quote" | "salesReceipt" | "purchaseOrder" | "expense" | "fixedAsset" | "budget" | "employee" | "creditNote" | "recurring" | "account" | "bankAccount" | "warehouse" | "stockTake" | "category" | "transfer" | "contractor" | "debitNote" | "customerCredit" | "loan" | "openingBalance" | "accrualSchedule" | "revenueSchedule" | "recurringJournal";
+type DrawerType = "contact" | "project" | "invoice" | "bill" | "entry" | "inventory" | "quote" | "salesReceipt" | "purchaseOrder" | "rfq" | "expense" | "fixedAsset" | "budget" | "employee" | "creditNote" | "recurring" | "account" | "bankAccount" | "warehouse" | "stockTake" | "category" | "transfer" | "contractor" | "debitNote" | "customerCredit" | "loan" | "openingBalance" | "accrualSchedule" | "revenueSchedule" | "recurringJournal";
 
 const CTA_MAP: Record<string, { label: string; drawer: DrawerType } | null> = {
   sales: { label: "New Invoice", drawer: "invoice" },
@@ -200,6 +201,7 @@ const CTA_MAP: Record<string, { label: string; drawer: DrawerType } | null> = {
   purchases: { label: "New Bill", drawer: "bill" },
   "purchases/expenses": { label: "New Expense", drawer: "expense" },
   "purchases/orders": { label: "New PO", drawer: "purchaseOrder" },
+  "purchases/rfqs": { label: "New RFQ", drawer: "rfq" },
   "purchases/debit-notes": { label: "New supplier credit", drawer: "debitNote" },
   accounting: { label: "New Entry", drawer: "entry" },
   "accounting/accounts": { label: "New Account", drawer: "account" },
