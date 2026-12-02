@@ -96,29 +96,22 @@ export default function RequisitionDetailPage() {
     if (!orgId || !req) return;
     setActing(true);
     try {
-      const res = await fetch(`/api/v1/purchase-requisitions/${id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "x-organization-id": orgId,
-        },
-        body: JSON.stringify({}),
-      });
-      // Use a separate submit-like approach: update status to submitted
-      const submitRes = await fetch(`/api/v1/purchase-requisitions/${id}`, {
-        method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          "x-organization-id": orgId,
-        },
-        body: JSON.stringify({ status: "submitted" }),
-      });
+      const submitRes = await fetch(
+        `/api/v1/purchase-requisitions/${id}/submit`,
+        {
+          method: "POST",
+          headers: { "x-organization-id": orgId },
+        }
+      );
       if (submitRes.ok) {
         const data = await submitRes.json();
-        setReq((prev) => (prev ? { ...prev, ...data, status: data.status || "submitted" } : prev));
+        setReq((prev) =>
+          prev ? { ...prev, ...data, status: data.status || "submitted" } : prev
+        );
         toast.success("Requisition submitted for approval");
       } else {
-        toast.error("Failed to submit");
+        const err = await submitRes.json().catch(() => ({}));
+        toast.error(err.error || "Failed to submit");
       }
     } catch {
       toast.error("Failed to submit");
