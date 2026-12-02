@@ -254,8 +254,8 @@ function EditPODrawer({
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Due Date</Label>
-                <DatePicker value={deliveryDate} onChange={setDeliveryDate} placeholder="Due date" />
+                <Label>Expected Ready</Label>
+                <DatePicker value={deliveryDate} onChange={setDeliveryDate} placeholder="Expected ready date" />
               </div>
             </div>
 
@@ -490,7 +490,7 @@ export default function PODetailPage() {
               </div>
               <p className="text-sm text-muted-foreground mt-0.5">
                 {po.contact?.name || "Unknown supplier"}
-                {po.deliveryDate && <span> · Due {formatDate(po.deliveryDate)}</span>}
+                {po.deliveryDate && <span> · Expected Ready {formatDate(po.deliveryDate)}</span>}
               </p>
             </div>
           </div>
@@ -546,7 +546,7 @@ export default function PODetailPage() {
         {/* Info */}
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
           <span>Issued {formatDate(po.issueDate)}</span>
-          {po.deliveryDate && <span> · Due Date {formatDate(po.deliveryDate)}</span>}
+          {po.deliveryDate && <span> · Expected Ready {formatDate(po.deliveryDate)}</span>}
         </div>
 
         {po.notes && (

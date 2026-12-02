@@ -1710,8 +1710,8 @@ function PurchaseOrderDrawer({ open, onClose }: { open: boolean; onClose: () => 
                   <DatePicker value={issueDate} onChange={setIssueDate} placeholder="Issue date" />
                 </div>
                 <div className="space-y-2">
-                  <Label>Delivery Date</Label>
-                  <DatePicker value={deliveryDate} onChange={setDeliveryDate} placeholder="Expected delivery" />
+                  <Label>Expected Ready</Label>
+                  <DatePicker value={deliveryDate} onChange={setDeliveryDate} placeholder="Expected ready date" />
                 </div>
               </div>
             </div>

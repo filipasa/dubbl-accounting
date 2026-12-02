@@ -121,7 +121,7 @@ export default function SupplierPortalPurchaseOrdersPage() {
                     <p className="text-xs text-gray-500">
                       Issued {formatDate(po.issueDate)}
                       {po.deliveryDate
-                        ? ` · Due ${formatDate(po.deliveryDate)}`
+                        ? ` · Expected Ready ${formatDate(po.deliveryDate)}`
                         : ""}
                       {" · "}
                       {po.lines.length}{" "}

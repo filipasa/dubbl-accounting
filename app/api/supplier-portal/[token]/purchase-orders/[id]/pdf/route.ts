@@ -135,7 +135,7 @@ export async function GET(
         partyLabel: "Supplier",
         amountLabel: "Order total",
         taxLabel: taxLabel ?? undefined,
-        dateLabel: found.deliveryDate ? "Due date" : null,
+        dateLabel: found.deliveryDate ? "Expected Ready" : null,
         summaryNoun: null,
       }
     );

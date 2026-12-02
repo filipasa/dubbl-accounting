@@ -91,7 +91,7 @@ function buildColumns(): Column<PO>[] {
     },
     {
       key: "delivery",
-      header: "Due Date",
+      header: "Expected Ready",
       className: "w-28",
       render: (r) => {
         if (!r.deliveryDate) return <span className="text-sm text-muted-foreground">-</span>;

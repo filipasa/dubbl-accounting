@@ -116,7 +116,7 @@ export async function GET(
           amountLabel: "Order total",
           taxLabel: taxLabel ?? undefined,
           // A PO isn't "due" — show the delivery date (when set) and the order total.
-          dateLabel: docData.secondDate ? "Due date" : null,
+          dateLabel: docData.secondDate ? "Expected Ready" : null,
           summaryNoun: null,
         }
       );

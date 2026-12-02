@@ -267,7 +267,7 @@ export default function SupplierPortalOverviewPage() {
                     <p className="text-xs text-gray-500">
                       {formatDate(po.issueDate)}
                       {po.deliveryDate
-                        ? ` · Delivery ${formatDate(po.deliveryDate)}`
+                        ? ` · Expected Ready ${formatDate(po.deliveryDate)}`
                         : ""}
                     </p>
                   </div>
