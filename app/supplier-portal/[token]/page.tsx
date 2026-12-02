@@ -220,7 +220,12 @@ export default function SupplierPortalOverviewPage() {
                     </Link>
                   </Button>
                 ) : (
-                  <Button size="sm" variant="outline" asChild>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    asChild
+                    className="bg-white dark:bg-white text-gray-700 dark:text-gray-700 border-gray-300 dark:border-gray-300 hover:bg-gray-50 dark:hover:bg-gray-100 hover:text-gray-900 dark:hover:text-gray-900"
+                  >
                     <Link href={`${basePath}/rfqs`}>View RFQ</Link>
                   </Button>
                 )}

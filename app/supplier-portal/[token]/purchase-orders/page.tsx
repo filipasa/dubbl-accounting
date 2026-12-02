@@ -138,7 +138,7 @@ export default function SupplierPortalPurchaseOrdersPage() {
                       variant="outline"
                       size="sm"
                       asChild
-                      className="bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
+                      className="bg-white dark:bg-white text-gray-700 dark:text-gray-700 border-gray-300 dark:border-gray-300 hover:bg-gray-50 dark:hover:bg-gray-100 hover:text-gray-900 dark:hover:text-gray-900"
                     >
                       <a
                         href={`/api/supplier-portal/${token}/purchase-orders/${po.id}/pdf`}
@@ -154,7 +154,7 @@ export default function SupplierPortalPurchaseOrdersPage() {
                       variant="ghost"
                       size="sm"
                       onClick={() => setExpandedId(isExpanded ? null : po.id)}
-                      className="text-gray-500 hover:text-gray-900"
+                      className="bg-transparent dark:bg-transparent text-gray-500 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-100 hover:text-gray-900 dark:hover:text-gray-900"
                     >
                       {isExpanded ? (
                         <ChevronUp className="size-4" />

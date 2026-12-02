@@ -162,7 +162,7 @@ export default function SupplierPortalBillsPage() {
                         variant="ghost"
                         size="sm"
                         onClick={() => setExpandedId(isExpanded ? null : b.id)}
-                        className="text-gray-500 hover:text-gray-900"
+                        className="bg-transparent dark:bg-transparent text-gray-500 dark:text-gray-500 hover:bg-gray-100 dark:hover:bg-gray-100 hover:text-gray-900 dark:hover:text-gray-900"
                       >
                         {isExpanded ? (
                           <ChevronUp className="size-4" />
