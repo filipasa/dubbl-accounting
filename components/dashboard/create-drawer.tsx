@@ -1747,23 +1747,31 @@ function RfqDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [responseDeadline, setResponseDeadline] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<LineItem[]>([
-    { description: "", quantity: "1", unitPrice: "", accountId: "", taxRateId: "" },
+  const [lines, setLines] = useState<Array<{ description: string; quantity: string }>>([
+    { description: "", quantity: "1" },
   ]);
 
   useEffect(() => {
     if (!open) {
       setContactId(""); setReference(""); setNotes(""); setResponseDeadline("");
       setIssueDate(new Date().toISOString().split("T")[0]);
-      setLines([{ description: "", quantity: "1", unitPrice: "", accountId: "", taxRateId: "" }]);
+      setLines([{ description: "", quantity: "1" }]);
     }
   }, [open]);
+
+  function updateLine(idx: number, field: "description" | "quantity", value: string) {
+    setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, [field]: value } : l)));
+  }
+
+  function removeLine(idx: number) {
+    setLines((prev) => prev.filter((_, i) => i !== idx));
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!contactId) { toast.error("Please select a supplier"); return; }
     const validLines = lines.filter((l) => l.description.trim());
-    if (validLines.length === 0) { toast.error("Add at least one line item"); return; }
+    if (validLines.length === 0) { toast.error("Add at least one requested item"); return; }
     setSaving(true);
     const orgId = localStorage.getItem("activeOrgId");
     if (!orgId) { setSaving(false); return; }
@@ -1781,9 +1789,7 @@ function RfqDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
           lines: validLines.map((l) => ({
             description: l.description.trim(),
             quantity: parseFloat(l.quantity) || 1,
-            unitPrice: parseFloat(l.unitPrice) || 0,
-            accountId: l.accountId || null,
-            taxRateId: l.taxRateId || null,
+            unitPrice: 0,
           })),
         }),
       });
@@ -1842,9 +1848,57 @@ function RfqDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
 
             <div className="h-px bg-border" />
 
-            <div className="space-y-4">
-              <SectionLabel>Line Items</SectionLabel>
-              <LineItemsEditor lines={lines} onChange={setLines} accountTypeFilter={["expense"]} taxContext="purchase" />
+            <div className="space-y-3">
+              <SectionLabel>Requested Items</SectionLabel>
+              <div className="rounded-lg border overflow-hidden">
+                <div className="grid grid-cols-[1fr_96px_36px] gap-2 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
+                  <span>Item / Description</span>
+                  <span className="text-right">Qty</span>
+                  <span />
+                </div>
+                <div className="divide-y">
+                  {lines.map((line, idx) => (
+                    <div key={idx} className="grid grid-cols-[1fr_96px_36px] gap-2 p-2.5 items-center">
+                      <Input
+                        value={line.description}
+                        onChange={(e) => updateLine(idx, "description", e.target.value)}
+                        placeholder="Item name, dimensions, finish, or specs..."
+                      />
+                      <Input
+                        type="number"
+                        min="0.01"
+                        step="any"
+                        value={line.quantity}
+                        onChange={(e) => updateLine(idx, "quantity", e.target.value)}
+                        className="text-right font-mono tabular-nums"
+                      />
+                      <div className="flex justify-end">
+                        {lines.length > 1 && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-8 text-muted-foreground hover:text-destructive"
+                            onClick={() => removeLine(idx)}
+                          >
+                            <Trash2 className="size-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setLines((prev) => [...prev, { description: "", quantity: "1" }])}
+                className="gap-1.5"
+              >
+                <Plus className="size-3.5" />
+                Add item
+              </Button>
             </div>
 
             <div className="h-px bg-border" />
