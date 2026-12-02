@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Send, ShoppingCart, Pencil, Trash2, Plus, Package, PackageCheck } from "lucide-react";
+import { ArrowLeft, Send, ShoppingCart, Pencil, Trash2, Plus, Package, PackageCheck, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -328,6 +328,7 @@ export default function PODetailPage() {
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [emailHistoryKey, setEmailHistoryKey] = useState(0);
   const [orgName, setOrgName] = useState("");
   const orgId = typeof window !== "undefined" ? localStorage.getItem("activeOrgId") : null;
@@ -353,6 +354,33 @@ export default function PODetailPage() {
   function handleSendComplete() {
     loadPO();
     setEmailHistoryKey((k) => k + 1);
+  }
+
+  async function handleDownloadPdf() {
+    if (!orgId || !po) return;
+    setDownloadingPdf(true);
+    try {
+      const res = await fetch(`/api/v1/purchase-orders/${id}/pdf?format=pdf`, {
+        headers: { "x-organization-id": orgId },
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || "Failed to generate PDF");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `purchase-order-${po.poNumber}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to download PDF");
+    } finally {
+      setDownloadingPdf(false);
+    }
   }
 
   async function handleConvert() {
@@ -467,6 +495,15 @@ export default function PODetailPage() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleDownloadPdf}
+              disabled={downloadingPdf}
+            >
+              <Download className="mr-2 size-3.5" />
+              {downloadingPdf ? "Downloading..." : "Download PDF"}
+            </Button>
             {po.status === "draft" && (
               <>
                 <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
@@ -479,6 +516,11 @@ export default function PODetailPage() {
                   <Trash2 className="mr-2 size-3.5" />Delete
                 </Button>
               </>
+            )}
+            {po.status === "sent" && (
+              <Button variant="outline" size="sm" onClick={() => setSendDialogOpen(true)}>
+                <Send className="mr-2 size-3.5" />Send again
+              </Button>
             )}
             {["sent", "partial"].includes(po.status) && (
               <Button
@@ -584,6 +626,7 @@ export default function PODetailPage() {
         organizationName={orgName}
         amountDue={po.total}
         issueDate={po.issueDate}
+        dueDate={po.deliveryDate}
         sendApiUrl={`/api/v1/purchase-orders/${id}/send`}
         onSent={handleSendComplete}
       />

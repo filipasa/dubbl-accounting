@@ -9,7 +9,8 @@ import { notDeleted } from "@/lib/db/soft-delete";
 import { logAudit } from "@/lib/api/audit";
 import { sendDocumentEmail } from "@/lib/email/document-sender";
 import { renderDocumentEmailHtml } from "@/lib/email/render-document-email";
-import { formatContactAddress } from "@/lib/documents/snapshots";
+import { buildSenderSnapshot, buildRecipientSnapshot } from "@/lib/documents/snapshots";
+import { renderInvoicePdf } from "@/lib/documents/pdf-renderer";
 import { resolveTaxLabel } from "@/lib/tax/tax-label";
 import { z } from "zod";
 
@@ -74,107 +75,68 @@ export async function POST(
       const html = await renderDocumentEmailHtml(templateProps);
       const org = await db.query.organization.findFirst({
         where: eq(organization.id, ctx.organizationId),
+        columns: { contactEmail: true, dateFormat: true },
       });
 
       let pdfBuffer: Buffer | undefined;
       let pdfFilename: string | undefined;
 
       if (attachPdf) {
-        try {
-          const template = await db.query.documentTemplate.findFirst({
-            where: and(
-              eq(documentTemplate.organizationId, ctx.organizationId),
-              eq(documentTemplate.type, "purchase_order"),
-              eq(documentTemplate.isDefault, true),
-              notDeleted(documentTemplate.deletedAt)
-            ),
-          });
+        const template = await db.query.documentTemplate.findFirst({
+          where: and(
+            eq(documentTemplate.organizationId, ctx.organizationId),
+            eq(documentTemplate.type, "purchase_order"),
+            eq(documentTemplate.isDefault, true),
+            notDeleted(documentTemplate.deletedAt)
+          ),
+        });
 
-          const orgAddress = [
-            org?.addressStreet,
-            org?.addressCity,
-            org?.addressState,
-            org?.addressPostalCode,
-            org?.addressCountry,
-          ]
-            .filter(Boolean)
-            .join(", ");
+        const orgInfo = await buildSenderSnapshot(ctx.organizationId);
+        const contactInfo = found.contact
+          ? buildRecipientSnapshot(found.contact)
+          : { name: "Unknown" };
 
-          const orgInfo = {
-            name: org?.name || "Company",
-            address: orgAddress || null,
-            taxId: org?.taxId || null,
-            registrationNumber: org?.businessRegistrationNumber || null,
-            phone: org?.contactPhone || null,
-            email: org?.contactEmail || null,
-            countryCode: org?.countryCode || null,
+        const taxLabel = resolveTaxLabel(found.lines, found.taxTotal);
+        const buf = await renderInvoicePdf(
+          {
+            invoiceNumber: found.poNumber,
+            issueDate: found.issueDate,
+            dueDate: found.deliveryDate || found.issueDate,
             dateFormat: org?.dateFormat || null,
-          };
+            lines: found.lines.map((l) => ({
+              description: l.description,
+              quantity: l.quantity,
+              unitPrice: l.unitPrice,
+              taxAmount: l.taxAmount,
+              amount: l.amount,
+              taxRate: l.taxRate
+                ? { name: l.taxRate.name, rate: l.taxRate.rate }
+                : null,
+            })),
+            subtotal: found.subtotal,
+            taxTotal: found.taxTotal,
+            taxLabel,
+            total: found.total,
+            currencyCode: found.currencyCode,
+            reference: found.reference,
+            notes: found.notes,
+          },
+          orgInfo,
+          contactInfo,
+          template || {},
+          {
+            title: "Purchase Order",
+            numberLabel: "PO number",
+            partyLabel: "Supplier",
+            amountLabel: "Order total",
+            taxLabel: taxLabel ?? undefined,
+            dateLabel: found.deliveryDate ? "Due date" : null,
+            summaryNoun: null,
+          }
+        );
 
-          const contactAddress = formatContactAddress(
-            found.contact?.addresses as Record<
-              string,
-              {
-                line1?: string;
-                line2?: string;
-                city?: string;
-                state?: string;
-                postalCode?: string;
-                country?: string;
-              }
-            > | null
-          );
-
-          const taxLabel = resolveTaxLabel(found.lines, found.taxTotal);
-          const { renderInvoicePdf } = await import("@/lib/documents/pdf-renderer");
-          const buf = await renderInvoicePdf(
-            {
-              invoiceNumber: found.poNumber,
-              issueDate: found.issueDate,
-              dueDate: found.deliveryDate || found.issueDate,
-              dateFormat: org?.dateFormat || null,
-              lines: found.lines.map((l) => ({
-                description: l.description,
-                quantity: l.quantity,
-                unitPrice: l.unitPrice,
-                taxAmount: l.taxAmount,
-                amount: l.amount,
-                taxRate: l.taxRate
-                  ? { name: l.taxRate.name, rate: l.taxRate.rate }
-                  : null,
-              })),
-              subtotal: found.subtotal,
-              taxTotal: found.taxTotal,
-              taxLabel,
-              total: found.total,
-              currencyCode: found.currencyCode,
-              reference: found.reference,
-              notes: found.notes,
-            },
-            orgInfo,
-            {
-              name: found.contact?.name ?? "Unknown",
-              email: found.contact?.email ?? null,
-              address: contactAddress,
-              taxNumber: found.contact?.taxNumber ?? null,
-            },
-            template || {},
-            {
-              title: "Purchase Order",
-              numberLabel: "PO number",
-              partyLabel: "Supplier",
-              amountLabel: "Order total",
-              taxLabel: taxLabel ?? undefined,
-              dateLabel: found.deliveryDate ? "Due date" : null,
-              summaryNoun: null,
-            }
-          );
-
-          pdfBuffer = Buffer.from(buf);
-          pdfFilename = `purchase-order-${found.poNumber}.pdf`;
-        } catch (pdfErr) {
-          console.error("[PO Send] Failed to render PDF:", pdfErr);
-        }
+        pdfBuffer = Buffer.from(buf);
+        pdfFilename = `purchase-order-${found.poNumber}.pdf`;
       }
 
       await sendDocumentEmail({
