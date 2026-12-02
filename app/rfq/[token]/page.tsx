@@ -252,11 +252,25 @@ export default function PublicRfqResponsePage() {
   const { rfq, organization } = data;
   const isClosed = rfq.status === "converted" || rfq.status === "cancelled";
 
+  const statusBadgeClass =
+    rfq.status === "received"
+      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+      : rfq.status === "sent"
+      ? "border-blue-200 bg-blue-50 text-blue-700"
+      : rfq.status === "converted"
+      ? "border-purple-200 bg-purple-50 text-purple-700"
+      : rfq.status === "cancelled"
+      ? "border-red-200 bg-red-50 text-red-700"
+      : "border-gray-200 bg-gray-100 text-gray-700";
+
+  const lightInputClass =
+    "bg-white dark:bg-white text-gray-900 dark:text-gray-900 border-gray-300 dark:border-gray-300 placeholder:text-gray-400 dark:placeholder:text-gray-400 focus-visible:border-emerald-500 focus-visible:ring-emerald-500/20";
+
   return (
-    <div className="min-h-screen bg-gray-50 py-8 px-4 sm:px-6">
+    <div className="min-h-screen bg-gray-50 text-gray-900 [color-scheme:light] py-8 px-4 sm:px-6">
       <div className="mx-auto max-w-3xl space-y-6">
         {/* Header Card */}
-        <div className="rounded-xl border bg-white p-6 shadow-sm">
+        <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
             <div className="space-y-1">
               <p className="text-xs font-semibold uppercase tracking-wider text-emerald-600">
@@ -283,31 +297,31 @@ export default function PublicRfqResponsePage() {
             )}
           </div>
 
-          <div className="mt-4 pt-4 border-t grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+          <div className="mt-4 pt-4 border-t border-gray-200 grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
             <div>
-              <p className="text-gray-400">Issue Date</p>
-              <p className="font-medium text-gray-800 mt-0.5">
+              <p className="text-gray-500">Issue Date</p>
+              <p className="font-medium text-gray-900 mt-0.5">
                 {formatDate(rfq.issueDate)}
               </p>
             </div>
             {rfq.responseDeadline && (
               <div>
-                <p className="text-gray-400">Response Deadline</p>
-                <p className="font-medium text-gray-800 mt-0.5">
+                <p className="text-gray-500">Response Deadline</p>
+                <p className="font-medium text-gray-900 mt-0.5">
                   {formatDate(rfq.responseDeadline)}
                 </p>
               </div>
             )}
             {rfq.reference && (
               <div>
-                <p className="text-gray-400">Reference</p>
-                <p className="font-medium text-gray-800 mt-0.5">{rfq.reference}</p>
+                <p className="text-gray-500">Reference</p>
+                <p className="font-medium text-gray-900 mt-0.5">{rfq.reference}</p>
               </div>
             )}
             <div>
-              <p className="text-gray-400">Status</p>
+              <p className="text-gray-500">Status</p>
               <div className="mt-0.5">
-                <Badge variant="outline" className="capitalize">
+                <Badge variant="outline" className={`capitalize ${statusBadgeClass}`}>
                   {rfq.status === "received" ? "Quote Submitted" : rfq.status}
                 </Badge>
               </div>
@@ -315,7 +329,7 @@ export default function PublicRfqResponsePage() {
           </div>
 
           {rfq.notes && (
-            <div className="mt-4 rounded-lg bg-gray-50 border p-3 text-xs text-gray-700 whitespace-pre-wrap">
+            <div className="mt-4 rounded-lg bg-gray-50 border border-gray-200 p-3 text-xs text-gray-700 whitespace-pre-wrap">
               <span className="font-semibold text-gray-900 block mb-1">
                 Buyer Notes &amp; Requirements
               </span>
@@ -349,7 +363,7 @@ export default function PublicRfqResponsePage() {
                 have been sent to {organization.name}.
               </p>
             </div>
-            <div className="mx-auto max-w-sm rounded-lg border bg-gray-50 p-4 text-left text-sm space-y-1.5">
+            <div className="mx-auto max-w-sm rounded-lg border border-gray-200 bg-gray-50 p-4 text-left text-sm space-y-1.5">
               <div className="flex justify-between">
                 <span className="text-gray-500">Quoted Total</span>
                 <span className="font-mono font-semibold text-gray-900">
@@ -375,6 +389,7 @@ export default function PublicRfqResponsePage() {
               type="button"
               variant="outline"
               size="sm"
+              className="bg-white text-gray-700 border-gray-300 hover:bg-gray-50"
               onClick={() => setSubmitted(false)}
             >
               Edit / Update Quotation
@@ -383,8 +398,8 @@ export default function PublicRfqResponsePage() {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-6">
             {/* Requested Items Pricing */}
-            <div className="rounded-xl border bg-white shadow-sm overflow-hidden">
-              <div className="border-b px-6 py-4 flex items-center justify-between gap-4">
+            <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+              <div className="border-b border-gray-200 px-6 py-4 flex items-center justify-between gap-4">
                 <div>
                   <h2 className="text-base font-semibold text-gray-900">
                     Requested Items
@@ -394,7 +409,7 @@ export default function PublicRfqResponsePage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Label htmlFor="currency" className="text-xs text-gray-500">
+                  <Label htmlFor="currency" className="text-xs font-medium text-gray-600">
                     Currency
                   </Label>
                   <select
@@ -402,7 +417,7 @@ export default function PublicRfqResponsePage() {
                     value={currencyCode}
                     onChange={(e) => setCurrencyCode(e.target.value)}
                     disabled={isClosed}
-                    className="h-8 rounded-md border bg-white px-2.5 text-xs font-medium text-gray-900"
+                    className="h-8 rounded-md border border-gray-300 bg-white px-2.5 text-xs font-medium text-gray-900"
                   >
                     <option value="GBP">GBP (£)</option>
                     <option value="EUR">EUR (€)</option>
@@ -411,7 +426,7 @@ export default function PublicRfqResponsePage() {
                 </div>
               </div>
 
-              <div className="divide-y">
+              <div className="divide-y divide-gray-200">
                 {rfq.lines.map((line, idx) => {
                   const qty = line.quantity / 100;
                   const price = parseFloat(unitPrices[line.id] || "0") || 0;
@@ -440,7 +455,7 @@ export default function PublicRfqResponsePage() {
 
                       <div className="flex items-center gap-3 sm:shrink-0">
                         <div className="w-36">
-                          <Label className="text-[11px] text-gray-500">
+                          <Label className="text-[11px] font-medium text-gray-600">
                             Unit Price ({currencySymbol})
                           </Label>
                           <Input
@@ -456,11 +471,11 @@ export default function PublicRfqResponsePage() {
                                 [line.id]: e.target.value,
                               }))
                             }
-                            className="mt-1 h-9 text-right font-mono tabular-nums"
+                            className={`mt-1 h-9 text-right font-mono tabular-nums ${lightInputClass}`}
                           />
                         </div>
                         <div className="w-28 text-right">
-                          <p className="text-[11px] text-gray-500">Line Total</p>
+                          <p className="text-[11px] font-medium text-gray-600">Line Total</p>
                           <p className="mt-2 text-sm font-mono font-semibold text-gray-900 tabular-nums">
                             {formatMoney(lineTotalMinor, currencyCode)}
                           </p>
@@ -473,14 +488,14 @@ export default function PublicRfqResponsePage() {
             </div>
 
             {/* Lead Time, Delivery, Tax, Validity, Notes & File Upload */}
-            <div className="rounded-xl border bg-white p-6 shadow-sm space-y-5">
+            <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-5">
               <h2 className="text-base font-semibold text-gray-900">
                 Quotation Details
               </h2>
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
-                  <Label htmlFor="leadTime" className="text-xs">
+                  <Label htmlFor="leadTime" className="text-xs font-medium text-gray-700">
                     Estimated Lead Time
                   </Label>
                   <Input
@@ -489,10 +504,11 @@ export default function PublicRfqResponsePage() {
                     value={leadTime}
                     onChange={(e) => setLeadTime(e.target.value)}
                     placeholder="e.g. 2–3 weeks or 15 working days"
+                    className={lightInputClass}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="deliveryFee" className="text-xs">
+                  <Label htmlFor="deliveryFee" className="text-xs font-medium text-gray-700">
                     Delivery / Shipping Fee ({currencySymbol}, optional)
                   </Label>
                   <Input
@@ -504,11 +520,11 @@ export default function PublicRfqResponsePage() {
                     value={deliveryFee}
                     onChange={(e) => setDeliveryFee(e.target.value)}
                     placeholder="0.00"
-                    className="font-mono tabular-nums"
+                    className={`font-mono tabular-nums ${lightInputClass}`}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="taxRate" className="text-xs">
+                  <Label htmlFor="taxRate" className="text-xs font-medium text-gray-700">
                     VAT / Tax % (optional)
                   </Label>
                   <Input
@@ -521,11 +537,11 @@ export default function PublicRfqResponsePage() {
                     value={taxRatePercent}
                     onChange={(e) => setTaxRatePercent(e.target.value)}
                     placeholder="e.g. 0 or 20"
-                    className="font-mono tabular-nums"
+                    className={`font-mono tabular-nums ${lightInputClass}`}
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="validUntil" className="text-xs">
+                  <Label htmlFor="validUntil" className="text-xs font-medium text-gray-700">
                     Quote Valid Until (optional)
                   </Label>
                   <Input
@@ -534,10 +550,11 @@ export default function PublicRfqResponsePage() {
                     disabled={isClosed}
                     value={quoteValidUntil}
                     onChange={(e) => setQuoteValidUntil(e.target.value)}
+                    className={lightInputClass}
                   />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
-                  <Label htmlFor="quoteRef" className="text-xs">
+                  <Label htmlFor="quoteRef" className="text-xs font-medium text-gray-700">
                     Your Quote Reference # (optional)
                   </Label>
                   <Input
@@ -546,12 +563,13 @@ export default function PublicRfqResponsePage() {
                     value={supplierQuoteRef}
                     onChange={(e) => setSupplierQuoteRef(e.target.value)}
                     placeholder="e.g. SQ-2026-0412"
+                    className={lightInputClass}
                   />
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="supplierNotes" className="text-xs">
+                <Label htmlFor="supplierNotes" className="text-xs font-medium text-gray-700">
                   Notes / Payment &amp; Delivery Terms (optional)
                 </Label>
                 <Textarea
@@ -561,16 +579,17 @@ export default function PublicRfqResponsePage() {
                   value={supplierNotes}
                   onChange={(e) => setSupplierNotes(e.target.value)}
                   placeholder="Include payment terms, warranty, inclusions, or any clarifications..."
+                  className={lightInputClass}
                 />
               </div>
 
               {/* File Upload */}
               <div className="space-y-2">
-                <Label className="text-xs">
+                <Label className="text-xs font-medium text-gray-700">
                   Attach Formal Quotation / Spec Sheet (optional, PDF/Image/Excel/Word up to 10 MB)
                 </Label>
                 {file ? (
-                  <div className="flex items-center justify-between rounded-lg border bg-emerald-50/50 px-3 py-2.5 text-sm">
+                  <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 text-sm">
                     <div className="flex items-center gap-2 min-w-0">
                       <FileText className="size-4 text-emerald-600 shrink-0" />
                       <span className="truncate font-medium text-gray-800">
@@ -616,7 +635,7 @@ export default function PublicRfqResponsePage() {
               </div>
 
               {/* Totals Summary */}
-              <div className="rounded-lg bg-gray-50 border p-4 space-y-1.5">
+              <div className="rounded-lg bg-gray-50 border border-gray-200 p-4 space-y-1.5">
                 <div className="flex justify-between text-sm text-gray-600">
                   <span>Items Subtotal</span>
                   <span className="font-mono tabular-nums">
