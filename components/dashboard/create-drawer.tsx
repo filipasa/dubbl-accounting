@@ -61,6 +61,7 @@ import { InventoryItemPicker } from "@/components/dashboard/inventory-item-picke
 import { WarehousePicker } from "@/components/dashboard/warehouse-picker";
 import { CategoryPicker } from "@/components/dashboard/category-picker";
 import { InventoryImageUpload } from "@/components/dashboard/inventory-image-upload";
+import { ProductAutocompleteInput, type InventoryItemOption } from "@/components/dashboard/product-autocomplete-input";
 import { CurrencyInput } from "@/components/ui/currency-input";
 import { formatMoney, decimalToCents, decimalToMinorUnits } from "@/lib/money";
 
@@ -1747,20 +1748,34 @@ function RfqDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [responseDeadline, setResponseDeadline] = useState("");
   const [reference, setReference] = useState("");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState<Array<{ description: string; quantity: string }>>([
-    { description: "", quantity: "1" },
+  const [lines, setLines] = useState<Array<{ description: string; shortDescription: string; quantity: string }>>([
+    { description: "", shortDescription: "", quantity: "1" },
   ]);
 
   useEffect(() => {
     if (!open) {
       setContactId(""); setReference(""); setNotes(""); setResponseDeadline("");
       setIssueDate(new Date().toISOString().split("T")[0]);
-      setLines([{ description: "", quantity: "1" }]);
+      setLines([{ description: "", shortDescription: "", quantity: "1" }]);
     }
   }, [open]);
 
-  function updateLine(idx: number, field: "description" | "quantity", value: string) {
+  function updateLine(idx: number, field: "description" | "shortDescription" | "quantity", value: string) {
     setLines((prev) => prev.map((l, i) => (i === idx ? { ...l, [field]: value } : l)));
+  }
+
+  function applyProductToLine(idx: number, product: InventoryItemOption) {
+    setLines((prev) =>
+      prev.map((l, i) =>
+        i === idx
+          ? {
+              ...l,
+              description: product.name,
+              shortDescription: product.shortDescription || product.description || l.shortDescription || "",
+            }
+          : l
+      )
+    );
   }
 
   function removeLine(idx: number) {
@@ -1788,6 +1803,7 @@ function RfqDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
           notes: notes || null,
           lines: validLines.map((l) => ({
             description: l.description.trim(),
+            shortDescription: l.shortDescription.trim() || null,
             quantity: parseFloat(l.quantity) || 1,
             unitPrice: 0,
           })),
@@ -1850,27 +1866,37 @@ function RfqDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
 
             <div className="space-y-3">
               <SectionLabel>Requested Items</SectionLabel>
-              <div className="rounded-lg border overflow-hidden">
+              <div className="rounded-lg border">
                 <div className="grid grid-cols-[1fr_96px_36px] gap-2 border-b bg-muted/50 px-3 py-2 text-xs font-medium text-muted-foreground">
-                  <span>Item / Description</span>
+                  <span>Product or service</span>
                   <span className="text-right">Qty</span>
                   <span />
                 </div>
                 <div className="divide-y">
                   {lines.map((line, idx) => (
-                    <div key={idx} className="grid grid-cols-[1fr_96px_36px] gap-2 p-2.5 items-center">
-                      <Input
-                        value={line.description}
-                        onChange={(e) => updateLine(idx, "description", e.target.value)}
-                        placeholder="Item name, dimensions, finish, or specs..."
-                      />
+                    <div key={idx} className="grid grid-cols-[1fr_96px_36px] gap-2 p-2.5 items-start">
+                      <div className="space-y-1.5">
+                        <ProductAutocompleteInput
+                          value={line.description}
+                          onChange={(val) => updateLine(idx, "description", val)}
+                          onSelectProduct={(product) => applyProductToLine(idx, product)}
+                          placeholder="Product or service *"
+                        />
+                        <Textarea
+                          className="w-full min-h-[34px] py-1.5 px-2.5 text-xs text-muted-foreground placeholder:text-muted-foreground/60 resize-y leading-relaxed"
+                          rows={2}
+                          value={line.shortDescription}
+                          onChange={(e) => updateLine(idx, "shortDescription", e.target.value)}
+                          placeholder="Description (optional, e.g. size, dimensions, finish, specs)"
+                        />
+                      </div>
                       <Input
                         type="number"
                         min="0.01"
                         step="any"
                         value={line.quantity}
                         onChange={(e) => updateLine(idx, "quantity", e.target.value)}
-                        className="text-right font-mono tabular-nums"
+                        className="h-8 text-right text-sm font-mono tabular-nums"
                       />
                       <div className="flex justify-end">
                         {lines.length > 1 && (
@@ -1893,7 +1919,7 @@ function RfqDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setLines((prev) => [...prev, { description: "", quantity: "1" }])}
+                onClick={() => setLines((prev) => [...prev, { description: "", shortDescription: "", quantity: "1" }])}
                 className="gap-1.5"
               >
                 <Plus className="size-3.5" />

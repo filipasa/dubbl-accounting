@@ -59,6 +59,7 @@ interface RfqDetail {
   lines: {
     id: string;
     description: string;
+    shortDescription?: string | null;
     quantity: number;
     unitPrice: number;
     taxAmount: number;
@@ -119,6 +120,7 @@ function EditRfqDrawer({
         rfq.lines.length > 0
           ? rfq.lines.map((l) => ({
               description: l.description,
+              shortDescription: l.shortDescription || "",
               quantity: String(l.quantity / 100),
               unitPrice:
                 l.unitPrice > 0
@@ -170,6 +172,7 @@ function EditRfqDrawer({
           notes: notes || null,
           lines: validLines.map((l) => ({
             description: l.description.trim(),
+            shortDescription: l.shortDescription?.trim() || null,
             quantity: parseFloat(l.quantity) || 1,
             unitPrice: parseFloat(l.unitPrice) || 0,
             accountId: l.accountId || null,
@@ -624,8 +627,13 @@ export default function RfqDetailPage() {
               >
                 <div>
                   <p className="text-sm font-medium">{line.description}</p>
+                  {line.shortDescription && (
+                    <p className="text-xs text-muted-foreground whitespace-pre-wrap mt-0.5">
+                      {line.shortDescription}
+                    </p>
+                  )}
                   {line.account && (
-                    <p className="text-xs text-muted-foreground">
+                    <p className="text-xs text-muted-foreground mt-0.5">
                       {line.account.code} · {line.account.name}
                     </p>
                   )}

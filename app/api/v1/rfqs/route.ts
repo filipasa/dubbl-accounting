@@ -20,6 +20,7 @@ import { currencyCodeSchema } from "@/lib/currency/zod";
 
 const lineSchema = z.object({
   description: z.string().min(1),
+  shortDescription: z.string().nullable().optional(),
   quantity: z.number().default(1),
   unitPrice: z.number().default(0),
   accountId: z.string().nullable().optional(),
@@ -142,6 +143,7 @@ export async function POST(request: Request) {
       const taxAmount = taxRateId ? calcTax(amount, ratesMap.get(taxRateId) ?? 0) : 0;
       return {
         description: l.description,
+        shortDescription: l.shortDescription || null,
         quantity: Math.round(l.quantity * 100),
         unitPrice: decimalToMinorUnits(l.unitPrice, currencyCode),
         accountId: l.accountId || null,

@@ -16,6 +16,7 @@ import { z } from "zod";
 
 const lineSchema = z.object({
   description: z.string().min(1),
+  shortDescription: z.string().nullable().optional(),
   quantity: z.number().default(1),
   unitPrice: z.number().default(0),
   accountId: z.string().nullable().optional(),
@@ -115,6 +116,7 @@ export async function PATCH(
         return {
           rfqId: id,
           description: l.description,
+          shortDescription: l.shortDescription || null,
           quantity: Math.round(l.quantity * 100),
           unitPrice: decimalToMinorUnits(l.unitPrice, currencyCode),
           accountId: l.accountId || null,

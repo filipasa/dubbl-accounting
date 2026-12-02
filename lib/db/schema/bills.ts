@@ -278,6 +278,7 @@ export const requestForQuotationLine = pgTable("request_for_quotation_line", {
   id: uuid("id").primaryKey().defaultRandom(),
   rfqId: uuid("rfq_id").notNull().references(() => requestForQuotation.id, { onDelete: "cascade" }),
   description: text("description").notNull(),
+  shortDescription: text("short_description"),
   quantity: integer("quantity").notNull().default(100),
   unitPrice: integer("unit_price").notNull().default(0),
   accountId: uuid("account_id").references(() => chartAccount.id),
