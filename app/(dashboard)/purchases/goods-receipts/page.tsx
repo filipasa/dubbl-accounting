@@ -17,6 +17,7 @@ import { devDelay } from "@/lib/dev-delay";
 import { useDocumentTitle } from "@/lib/hooks/use-document-title";
 import { BrandLoader } from "@/components/dashboard/brand-loader";
 import { ContentReveal } from "@/components/ui/content-reveal";
+import { RecordDeliveryDrawer } from "@/components/dashboard/record-delivery-drawer";
 import Link from "next/link";
 
 interface GoodsReceiptLine {
@@ -113,6 +114,7 @@ export default function GoodsReceiptsPage() {
   const [page, setPage] = useState(1);
   const [totalCount, setTotalCount] = useState(0);
   const [fetchKey, setFetchKey] = useState(0);
+  const [recordOpen, setRecordOpen] = useState(false);
   const [statusFilter, setStatusFilter] = useState("all");
   const [sortBy, setSortBy] = useState("created");
   const [sortOrder, setSortOrder] = useState<"asc" | "desc">("desc");
@@ -251,13 +253,27 @@ export default function GoodsReceiptsPage() {
                 The stock you&apos;ve received from suppliers against a purchase order. Record what arrived so your inventory stays accurate.
               </p>
             </div>
-            <Button variant="outline" asChild className="shrink-0">
-              <Link href="/purchases/orders">
-                Go to purchase orders
-                <ArrowRight className="ml-2 size-4" />
-              </Link>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                onClick={() => setRecordOpen(true)}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <PackageCheck className="mr-2 size-4" />
+                Record delivery
+              </Button>
+              <Button variant="outline" asChild>
+                <Link href="/purchases/orders">
+                  Go to purchase orders
+                  <ArrowRight className="ml-2 size-4" />
+                </Link>
+              </Button>
+            </div>
           </div>
+          <RecordDeliveryDrawer
+            open={recordOpen}
+            onOpenChange={setRecordOpen}
+            onRecorded={() => setFetchKey((k) => k + 1)}
+          />
 
           <div className="grid gap-6 sm:gap-8 grid-cols-1 lg:grid-cols-[1fr_1fr] items-start">
             {/* Left: how it works */}
@@ -339,6 +355,30 @@ export default function GoodsReceiptsPage() {
 
   return (
     <ContentReveal className="space-y-6">
+      {/* Header action */}
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-lg font-semibold tracking-tight">Goods Received</h1>
+          <p className="text-xs text-muted-foreground">
+            Record physical deliveries from suppliers across one or more Purchase Orders.
+          </p>
+        </div>
+        <Button
+          size="sm"
+          onClick={() => setRecordOpen(true)}
+          className="bg-emerald-600 hover:bg-emerald-700 text-white"
+        >
+          <PackageCheck className="mr-2 size-4" />
+          Record delivery
+        </Button>
+      </div>
+
+      <RecordDeliveryDrawer
+        open={recordOpen}
+        onOpenChange={setRecordOpen}
+        onRecorded={() => setFetchKey((k) => k + 1)}
+      />
+
       {/* Top: Stats */}
       <div className="grid gap-3 sm:grid-cols-3">
         <StatCard title="Value received" value={formatMoney(Math.round(totalValue))} icon={PackageCheck} />

@@ -352,15 +352,14 @@ export async function POST(request: Request) {
         }))
       );
 
-      // Update each PO line's quantityBilled + quantityReceived
+      // Update each PO line's quantityBilled only (physical receipt is tracked
+      // separately in Goods Received when the delivery arrives).
       for (const it of resolvedItems) {
         const newBilled = it.poLine.quantityBilled + it.qtyScaled;
-        const newReceived = Math.max(it.poLine.quantityReceived, newBilled);
         await tx
           .update(purchaseOrderLine)
           .set({
             quantityBilled: newBilled,
-            quantityReceived: newReceived,
           })
           .where(eq(purchaseOrderLine.id, it.poLine.id));
       }

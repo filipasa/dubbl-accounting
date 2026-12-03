@@ -27,6 +27,7 @@ import { useEntityTitle } from "@/lib/hooks/use-entity-title";
 import { formatMoney, centsToDecimal } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { SendDocumentDialog } from "@/components/dashboard/send-document-dialog";
+import { RecordDeliveryDrawer } from "@/components/dashboard/record-delivery-drawer";
 import { EmailHistory } from "@/components/dashboard/email-history";
 import Link from "next/link";
 
@@ -329,6 +330,7 @@ export default function PODetailPage() {
   const [loading, setLoading] = useState(true);
   const [editOpen, setEditOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
+  const [receiveDrawerOpen, setReceiveDrawerOpen] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [emailHistoryKey, setEmailHistoryKey] = useState(0);
   const [orgName, setOrgName] = useState("");
@@ -531,12 +533,14 @@ export default function PODetailPage() {
                 <Send className="mr-2 size-3.5" />Send again
               </Button>
             )}
-            {["sent", "partial"].includes(po.status) && (
+            {po.status !== "draft" &&
+              po.status !== "void" &&
+              po.lines.some((l) => l.quantity - l.quantityReceived > 0) && (
               <Button
                 variant="outline"
                 size="sm"
-                onClick={handleReceiveItems}
-                title="Record that the items you ordered have arrived. Anything you track as stock is added to your inventory."
+                onClick={() => setReceiveDrawerOpen(true)}
+                title="Record full or partial delivery for items that arrived from this order."
               >
                 <PackageCheck className="mr-2 size-3.5" />Mark items as received
               </Button>
@@ -638,6 +642,14 @@ export default function PODetailPage() {
         dueDate={po.deliveryDate}
         sendApiUrl={`/api/v1/purchase-orders/${id}/send`}
         onSent={handleSendComplete}
+      />
+
+      <RecordDeliveryDrawer
+        open={receiveDrawerOpen}
+        onOpenChange={setReceiveDrawerOpen}
+        initialContactId={po.contactId}
+        initialPurchaseOrderId={po.id}
+        onRecorded={loadPO}
       />
 
       {confirmDialog}
