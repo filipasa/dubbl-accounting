@@ -35,6 +35,7 @@ interface SupplierRfq {
   supplierQuoteRef: string | null;
   supplierNotes: string | null;
   attachmentName: string | null;
+  attachments?: Array<{ id: string; name: string; size?: number }>;
   receivedAt: string | null;
   responseToken: string | null;
   lines: Array<{
@@ -341,13 +342,25 @@ export default function SupplierPortalRfqsPage() {
                             </span>
                           </div>
                         )}
-                        {rfq.attachmentName && (
+                        {((rfq.attachments && rfq.attachments.length > 0) || rfq.attachmentName) && (
                           <div>
-                            <span className="text-gray-500 block">Attachment</span>
-                            <span className="font-medium text-gray-900 inline-flex items-center gap-1 truncate max-w-full">
-                              <Paperclip className="size-3 shrink-0" />
-                              {rfq.attachmentName}
+                            <span className="text-gray-500 block">
+                              {rfq.attachments && rfq.attachments.length > 1 ? "Attachments" : "Attachment"}
                             </span>
+                            <div className="space-y-0.5">
+                              {(rfq.attachments && rfq.attachments.length > 0
+                                ? rfq.attachments
+                                : [{ id: "legacy-0", name: rfq.attachmentName || "" }]
+                              ).map((att) => (
+                                <span
+                                  key={att.id}
+                                  className="font-medium text-gray-900 flex items-center gap-1 truncate max-w-full"
+                                >
+                                  <Paperclip className="size-3 shrink-0" />
+                                  <span className="truncate">{att.name}</span>
+                                </span>
+                              ))}
+                            </div>
                           </div>
                         )}
                         {rfq.supplierNotes && (

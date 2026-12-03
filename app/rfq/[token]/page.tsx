@@ -49,6 +49,7 @@ interface PublicRfqData {
     supplierQuoteRef: string | null;
     supplierNotes: string | null;
     attachmentName: string | null;
+    attachments?: Array<{ id: string; name: string; contentType?: string; size?: number }>;
     receivedAt: string | null;
     contact: { id: string; name: string; email: string | null } | null;
     lines: PublicRfqLine[];
@@ -78,7 +79,10 @@ export default function PublicRfqResponsePage() {
   const [quoteValidUntil, setQuoteValidUntil] = useState("");
   const [supplierQuoteRef, setSupplierQuoteRef] = useState("");
   const [supplierNotes, setSupplierNotes] = useState("");
-  const [file, setFile] = useState<File | null>(null);
+  const [files, setFiles] = useState<File[]>([]);
+  const [keptAttachments, setKeptAttachments] = useState<
+    Array<{ id: string; name: string; size?: number }>
+  >([]);
 
   useEffect(() => {
     if (!token) return;
@@ -100,6 +104,13 @@ export default function PublicRfqResponsePage() {
         setQuoteValidUntil(res.rfq.quoteValidUntil || "");
         setSupplierQuoteRef(res.rfq.supplierQuoteRef || "");
         setSupplierNotes(res.rfq.supplierNotes || "");
+        if (Array.isArray(res.rfq.attachments) && res.rfq.attachments.length > 0) {
+          setKeptAttachments(res.rfq.attachments);
+        } else if (res.rfq.attachmentName) {
+          setKeptAttachments([{ id: "legacy-0", name: res.rfq.attachmentName }]);
+        } else {
+          setKeptAttachments([]);
+        }
 
         const initialPrices: Record<string, string> = {};
         for (const l of res.rfq.lines) {
@@ -151,8 +162,8 @@ export default function PublicRfqResponsePage() {
     const hasAnyPrice = data.rfq.lines.some(
       (l) => (parseFloat(unitPrices[l.id] || "0") || 0) > 0
     );
-    if (!hasAnyPrice && !file) {
-      setSubmitError("Please enter at least one unit price or attach your quotation file.");
+    if (!hasAnyPrice && files.length === 0 && keptAttachments.length === 0) {
+      setSubmitError("Please enter at least one unit price or attach your quotation file(s).");
       return;
     }
 
@@ -179,7 +190,13 @@ export default function PublicRfqResponsePage() {
         formData.append("supplierQuoteRef", supplierQuoteRef.trim());
       if (supplierNotes.trim())
         formData.append("supplierNotes", supplierNotes.trim());
-      if (file) formData.append("file", file);
+      formData.append(
+        "keepAttachmentIds",
+        JSON.stringify(keptAttachments.map((a) => a.id))
+      );
+      for (const f of files) {
+        formData.append("files", f);
+      }
 
       const res = await fetch(`/api/rfq/${token}`, {
         method: "POST",
@@ -192,6 +209,13 @@ export default function PublicRfqResponsePage() {
       }
 
       setSubmitted(true);
+      setFiles([]);
+      const updatedAttachments =
+        resJson.rfq?.attachments ??
+        (resJson.rfq?.attachmentName
+          ? [{ id: "legacy-0", name: resJson.rfq.attachmentName }]
+          : []);
+      setKeptAttachments(updatedAttachments);
       setData((prev) =>
         prev
           ? {
@@ -210,6 +234,7 @@ export default function PublicRfqResponsePage() {
                 supplierQuoteRef: resJson.rfq?.supplierQuoteRef ?? (supplierQuoteRef || null),
                 supplierNotes: resJson.rfq?.supplierNotes ?? (supplierNotes || null),
                 attachmentName: resJson.rfq?.attachmentName ?? prev.rfq.attachmentName,
+                attachments: updatedAttachments,
                 lines: prev.rfq.lines.map((l) => {
                   const priceMajor = Math.max(0, parseFloat(unitPrices[l.id] || "0") || 0);
                   const qty = l.quantity / 100;
@@ -461,12 +486,24 @@ export default function PublicRfqResponsePage() {
                       </span>
                     </div>
                   )}
-                  {rfq.attachmentName && (
-                    <div className="flex justify-between">
-                      <span className="text-gray-500">Attachment</span>
-                      <span className="font-medium text-gray-900 truncate max-w-[220px]">
-                        {rfq.attachmentName}
+                  {((rfq.attachments && rfq.attachments.length > 0) || rfq.attachmentName) && (
+                    <div className="flex justify-between items-start gap-4">
+                      <span className="text-gray-500 shrink-0">
+                        {rfq.attachments && rfq.attachments.length > 1 ? "Attachments" : "Attachment"}
                       </span>
+                      <div className="text-right space-y-0.5 min-w-0">
+                        {rfq.attachments && rfq.attachments.length > 0 ? (
+                          rfq.attachments.map((a) => (
+                            <p key={a.id} className="font-medium text-gray-900 truncate max-w-[260px]">
+                              {a.name}
+                            </p>
+                          ))
+                        ) : (
+                          <p className="font-medium text-gray-900 truncate max-w-[260px]">
+                            {rfq.attachmentName}
+                          </p>
+                        )}
+                      </div>
                     </div>
                   )}
                 </div>
@@ -683,51 +720,110 @@ export default function PublicRfqResponsePage() {
                 />
               </div>
 
-              {/* File Upload */}
+              {/* File Upload (Multiple Files) */}
               <div className="space-y-2">
                 <Label className="text-xs font-medium text-gray-700">
-                  Attach Formal Quotation / Spec Sheet (optional, PDF/Image/Excel/Word up to 10 MB)
+                  Attach Formal Quotation / Spec Sheets (optional — up to 10 files, PDF/Image/Excel/Word, 10 MB each)
                 </Label>
-                {file ? (
-                  <div className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2.5 text-sm">
-                    <div className="flex items-center gap-2 min-w-0">
-                      <FileText className="size-4 text-emerald-600 shrink-0" />
-                      <span className="truncate font-medium text-gray-800">
-                        {file.name}
-                      </span>
-                      <span className="text-xs text-gray-500 shrink-0">
-                        ({(file.size / 1024).toFixed(0)} KB)
-                      </span>
-                    </div>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon"
-                      className="size-7 text-gray-500 hover:text-red-600"
-                      onClick={() => setFile(null)}
-                    >
-                      <X className="size-4" />
-                    </Button>
+
+                {(keptAttachments.length > 0 || files.length > 0) && (
+                  <div className="space-y-1.5">
+                    {keptAttachments.map((att) => (
+                      <div
+                        key={att.id}
+                        className="flex items-center justify-between rounded-lg border border-gray-200 bg-gray-50 px-3 py-2 text-sm"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="size-4 text-emerald-600 shrink-0" />
+                          <span className="truncate font-medium text-gray-800">
+                            {att.name}
+                          </span>
+                          <span className="text-[11px] text-gray-500 shrink-0">
+                            (on file)
+                          </span>
+                        </div>
+                        {!isClosed && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 text-gray-500 hover:bg-gray-200 hover:text-red-600"
+                            onClick={() =>
+                              setKeptAttachments((prev) =>
+                                prev.filter((item) => item.id !== att.id)
+                              )
+                            }
+                          >
+                            <X className="size-4" />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
+
+                    {files.map((f, idx) => (
+                      <div
+                        key={`${f.name}-${f.size}-${idx}`}
+                        className="flex items-center justify-between rounded-lg border border-emerald-200 bg-emerald-50/50 px-3 py-2 text-sm"
+                      >
+                        <div className="flex items-center gap-2 min-w-0">
+                          <FileText className="size-4 text-emerald-600 shrink-0" />
+                          <span className="truncate font-medium text-gray-800">
+                            {f.name}
+                          </span>
+                          <span className="text-xs text-gray-500 shrink-0">
+                            ({(f.size / 1024).toFixed(0)} KB)
+                          </span>
+                        </div>
+                        {!isClosed && (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            className="size-7 text-gray-500 hover:bg-emerald-100 hover:text-red-600"
+                            onClick={() =>
+                              setFiles((prev) => prev.filter((_, i) => i !== idx))
+                            }
+                          >
+                            <X className="size-4" />
+                          </Button>
+                        )}
+                      </div>
+                    ))}
                   </div>
-                ) : (
-                  <label className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50/60 px-4 py-6 text-center cursor-pointer hover:bg-gray-100/70 transition-colors">
+                )}
+
+                {!isClosed && keptAttachments.length + files.length < 10 && (
+                  <label className="flex flex-col items-center justify-center rounded-lg border border-dashed border-gray-300 bg-gray-50/60 px-4 py-5 text-center cursor-pointer hover:bg-gray-100/70 transition-colors">
                     <Upload className="size-5 text-gray-400 mb-1.5" />
                     <span className="text-xs font-medium text-gray-700">
-                      Click to upload quotation PDF or document
+                      {keptAttachments.length + files.length > 0
+                        ? "Click to add more files (PDF, spec sheets, images, Excel, Word)"
+                        : "Click to upload one or more quotation PDFs or spec sheets"}
                     </span>
-                    {rfq.attachmentName && (
-                      <span className="text-[11px] text-emerald-600 mt-1">
-                        Current attachment on file: {rfq.attachmentName}
-                      </span>
-                    )}
                     <input
                       type="file"
+                      multiple
                       className="hidden"
                       disabled={isClosed}
                       accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv"
                       onChange={(e) => {
-                        const f = e.target.files?.[0] || null;
-                        setFile(f);
+                        const selected = Array.from(e.target.files || []);
+                        if (selected.length === 0) return;
+                        setFiles((prev) => {
+                          const existingKeys = new Set(
+                            prev.map((p) => `${p.name}:${p.size}`)
+                          );
+                          const merged = [...prev];
+                          for (const f of selected) {
+                            const key = `${f.name}:${f.size}`;
+                            if (!existingKeys.has(key)) {
+                              merged.push(f);
+                              existingKeys.add(key);
+                            }
+                          }
+                          return merged.slice(0, Math.max(0, 10 - keptAttachments.length));
+                        });
+                        e.target.value = "";
                       }}
                     />
                   </label>

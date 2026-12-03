@@ -8,6 +8,7 @@ import {
   pgEnum,
   boolean,
   uniqueIndex,
+  jsonb,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
 import { organization, users } from "./auth";
@@ -274,6 +275,15 @@ export const requestForQuotation = pgTable("request_for_quotation", {
   attachmentName: text("attachment_name"),
   attachmentKey: text("attachment_key"),
   attachmentContentType: text("attachment_content_type"),
+  attachments: jsonb("attachments").$type<
+    Array<{
+      id: string;
+      name: string;
+      key: string;
+      contentType: string;
+      size?: number;
+    }>
+  >(),
   sentAt: timestamp("sent_at", { mode: "date" }),
   receivedAt: timestamp("received_at", { mode: "date" }),
   convertedPoId: uuid("converted_po_id").references(() => purchaseOrder.id),

@@ -65,6 +65,12 @@ export async function GET(
           supplierQuoteRef: r.supplierQuoteRef,
           supplierNotes: r.supplierNotes,
           attachmentName: r.attachmentName,
+          attachments:
+            Array.isArray(r.attachments) && r.attachments.length > 0
+              ? r.attachments.map((a) => ({ id: a.id, name: a.name, size: a.size }))
+              : r.attachmentName
+              ? [{ id: "legacy-0", name: r.attachmentName }]
+              : [],
           receivedAt: r.receivedAt,
           responseToken,
           lines: r.lines.map((l) => ({

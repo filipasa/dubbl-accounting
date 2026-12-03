@@ -24,6 +24,8 @@ export async function GET(
   try {
     const { id } = await params;
     const ctx = await getAuthContext(request);
+    const url = new URL(request.url);
+    const fileId = url.searchParams.get("fileId");
 
     const found = await db.query.requestForQuotation.findFirst({
       where: and(
@@ -33,18 +35,41 @@ export async function GET(
       ),
     });
 
-    if (!found || !found.attachmentKey) {
+    if (!found) {
       return notFound("Attachment");
     }
 
-    const filename = found.attachmentName || "supplier-quote";
+    const list =
+      Array.isArray(found.attachments) && found.attachments.length > 0
+        ? found.attachments
+        : found.attachmentKey
+        ? [
+            {
+              id: "legacy-0",
+              name: found.attachmentName || "supplier-quote",
+              key: found.attachmentKey,
+              contentType:
+                found.attachmentContentType || "application/octet-stream",
+            },
+          ]
+        : [];
+
+    const selected = fileId
+      ? list.find((a) => a.id === fileId)
+      : list[0];
+
+    if (!selected || !selected.key) {
+      return notFound("Attachment");
+    }
+
+    const filename = selected.name || "supplier-quote";
     const disposition = buildContentDisposition(filename);
 
-    if (found.attachmentKey.startsWith("data:")) {
-      const match = found.attachmentKey.match(/^data:([^;]+);base64,(.*)$/);
+    if (selected.key.startsWith("data:")) {
+      const match = selected.key.match(/^data:([^;]+);base64,(.*)$/);
       if (!match) return notFound("Attachment");
       const contentType =
-        match[1] || found.attachmentContentType || "application/octet-stream";
+        match[1] || selected.contentType || "application/octet-stream";
       const buf = Buffer.from(match[2], "base64");
       return new NextResponse(new Uint8Array(buf), {
         headers: {
@@ -54,13 +79,11 @@ export async function GET(
       });
     }
 
-    const { buffer, contentType } = await getObjectBuffer(found.attachmentKey);
+    const { buffer, contentType } = await getObjectBuffer(selected.key);
     return new NextResponse(new Uint8Array(buffer), {
       headers: {
         "Content-Type":
-          contentType ||
-          found.attachmentContentType ||
-          "application/octet-stream",
+          contentType || selected.contentType || "application/octet-stream",
         "Content-Disposition": disposition,
       },
     });

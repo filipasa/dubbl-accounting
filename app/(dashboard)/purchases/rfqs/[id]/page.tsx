@@ -64,6 +64,7 @@ interface RfqDetail {
   quoteValidUntil?: string | null;
   supplierNotes?: string | null;
   attachmentName?: string | null;
+  attachments?: Array<{ id: string; name: string; contentType?: string; size?: number }> | null;
   receivedAt?: string | null;
   convertedPoId: string | null;
   convertedPo?: { id: string; poNumber: string; status: string } | null;
@@ -796,6 +797,7 @@ export default function RfqDetailPage() {
           rfq.quoteValidUntil ||
           rfq.supplierNotes ||
           rfq.attachmentName ||
+          (rfq.attachments && rfq.attachments.length > 0) ||
           (rfq.deliveryFee || 0) > 0) && (
           <div className="rounded-lg border border-emerald-200 dark:border-emerald-900 bg-emerald-50/30 dark:bg-emerald-950/15 p-5 space-y-4">
             <div className="flex items-center justify-between gap-2">
@@ -844,34 +846,53 @@ export default function RfqDetailPage() {
                 <p className="text-sm mt-0.5 whitespace-pre-wrap">{rfq.supplierNotes}</p>
               </div>
             )}
-            {rfq.attachmentName && (
+            {((rfq.attachments && rfq.attachments.length > 0) || rfq.attachmentName) && (
               <div>
-                <p className="text-[11px] text-muted-foreground mb-1.5">Attached Quotation</p>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={async () => {
-                    if (!orgId) return;
-                    const res = await fetch(`/api/v1/rfqs/${id}/attachment`, {
-                      headers: { "x-organization-id": orgId },
-                    });
-                    if (!res.ok) {
-                      toast.error("Failed to download attachment");
-                      return;
-                    }
-                    const blob = await res.blob();
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement("a");
-                    a.href = url;
-                    a.download = rfq.attachmentName || "supplier-quote";
-                    a.click();
-                    URL.revokeObjectURL(url);
-                  }}
-                >
-                  <Paperclip className="mr-2 size-3.5" />
-                  {rfq.attachmentName}
-                </Button>
+                <p className="text-[11px] text-muted-foreground mb-1.5">
+                  {rfq.attachments && rfq.attachments.length > 1
+                    ? `Attached Quotations & Spec Sheets (${rfq.attachments.length})`
+                    : "Attached Quotation"}
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {(rfq.attachments && rfq.attachments.length > 0
+                    ? rfq.attachments
+                    : [{ id: "legacy-0", name: rfq.attachmentName || "supplier-quote" }]
+                  ).map((att) => (
+                    <Button
+                      key={att.id}
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={async () => {
+                        if (!orgId) return;
+                        const query =
+                          att.id && att.id !== "legacy-0"
+                            ? `?fileId=${encodeURIComponent(att.id)}`
+                            : "";
+                        const res = await fetch(
+                          `/api/v1/rfqs/${id}/attachment${query}`,
+                          {
+                            headers: { "x-organization-id": orgId },
+                          }
+                        );
+                        if (!res.ok) {
+                          toast.error("Failed to download attachment");
+                          return;
+                        }
+                        const blob = await res.blob();
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement("a");
+                        a.href = url;
+                        a.download = att.name || "supplier-quote";
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      <Paperclip className="mr-2 size-3.5" />
+                      {att.name}
+                    </Button>
+                  ))}
+                </div>
               </div>
             )}
           </div>

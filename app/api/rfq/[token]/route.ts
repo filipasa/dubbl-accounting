@@ -16,9 +16,42 @@ import { resolvePublicBaseUrl } from "@/lib/public-url";
 import { sendPlatformEmail } from "@/lib/email/resend-client";
 import { sendEmail } from "@/lib/email/smtp-client";
 import { uploadObject } from "@/lib/s3";
+import { randomUUID } from "crypto";
 import { z } from "zod";
 
-const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
+const MAX_TOTAL_BYTES = 25 * 1024 * 1024; // 25 MB total across all files
+const MAX_FILES = 10;
+
+interface RfqAttachmentRecord {
+  id: string;
+  name: string;
+  key: string;
+  contentType: string;
+  size?: number;
+}
+
+function normalizeAttachments(rfq: {
+  attachments?: RfqAttachmentRecord[] | null;
+  attachmentName?: string | null;
+  attachmentKey?: string | null;
+  attachmentContentType?: string | null;
+}): RfqAttachmentRecord[] {
+  if (Array.isArray(rfq.attachments) && rfq.attachments.length > 0) {
+    return rfq.attachments;
+  }
+  if (rfq.attachmentName && rfq.attachmentKey) {
+    return [
+      {
+        id: "legacy-0",
+        name: rfq.attachmentName,
+        key: rfq.attachmentKey,
+        contentType: rfq.attachmentContentType || "application/octet-stream",
+      },
+    ];
+  }
+  return [];
+}
 const ALLOWED_MIME_TYPES = new Set([
   "application/pdf",
   "image/png",
@@ -90,6 +123,12 @@ export async function GET(
         supplierQuoteRef: rfq.supplierQuoteRef,
         supplierNotes: rfq.supplierNotes,
         attachmentName: rfq.attachmentName,
+        attachments: normalizeAttachments(rfq).map((a) => ({
+          id: a.id,
+          name: a.name,
+          contentType: a.contentType,
+          size: a.size,
+        })),
         receivedAt: rfq.receivedAt,
         contact: rfq.contact,
         lines: rfq.lines.map((l) => ({
@@ -174,7 +213,8 @@ export async function POST(
     let quoteValidUntil: string | null = null;
     let supplierQuoteRef: string | null = null;
     let supplierNotes: string | null = null;
-    let uploadedFile: File | null = null;
+    const uploadedFiles: File[] = [];
+    let keepAttachmentIds: string[] | null = null;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
@@ -191,9 +231,27 @@ export async function POST(
       supplierQuoteRef = String(formData.get("supplierQuoteRef") || "").trim() || null;
       supplierNotes = String(formData.get("supplierNotes") || "").trim() || null;
 
-      const maybeFile = formData.get("file");
-      if (maybeFile && typeof maybeFile === "object" && "arrayBuffer" in maybeFile && maybeFile.size > 0) {
-        uploadedFile = maybeFile as File;
+      const keepRaw = formData.get("keepAttachmentIds");
+      if (typeof keepRaw === "string" && keepRaw.trim()) {
+        try {
+          const parsedKeep = JSON.parse(keepRaw);
+          if (Array.isArray(parsedKeep)) {
+            keepAttachmentIds = parsedKeep.map(String);
+          }
+        } catch {
+          // ignore malformed keepAttachmentIds
+        }
+      }
+
+      const multiEntries = formData.getAll("files");
+      for (const entry of multiEntries) {
+        if (entry && typeof entry === "object" && "arrayBuffer" in entry && entry.size > 0) {
+          uploadedFiles.push(entry as File);
+        }
+      }
+      const singleEntry = formData.get("file");
+      if (singleEntry && typeof singleEntry === "object" && "arrayBuffer" in singleEntry && singleEntry.size > 0) {
+        uploadedFiles.push(singleEntry as File);
       }
     } else {
       const body = await request.json();
@@ -211,41 +269,73 @@ export async function POST(
 
     const priceByLineId = new Map(linesInput.map((l) => [l.id, l.unitPrice]));
 
-    // Validate & upload optional file
-    let attachmentName = rfq.attachmentName;
-    let attachmentKey = rfq.attachmentKey;
-    let attachmentContentType = rfq.attachmentContentType;
-    let uploadedFileBuffer: Buffer | undefined;
+    // Validate & upload optional files (supports multiple files)
+    const existingAttachments = normalizeAttachments(rfq);
+    const retainedAttachments =
+      keepAttachmentIds !== null
+        ? existingAttachments.filter((a) => keepAttachmentIds!.includes(a.id))
+        : existingAttachments;
 
-    if (uploadedFile) {
+    if (retainedAttachments.length + uploadedFiles.length > MAX_FILES) {
+      return NextResponse.json(
+        { error: `You can attach up to ${MAX_FILES} files per quotation.` },
+        { status: 400 }
+      );
+    }
+
+    const totalNewBytes = uploadedFiles.reduce((sum, f) => sum + f.size, 0);
+    if (totalNewBytes > MAX_TOTAL_BYTES) {
+      return NextResponse.json(
+        { error: "Total uploaded file size must be 25 MB or smaller." },
+        { status: 400 }
+      );
+    }
+
+    const newAttachments: RfqAttachmentRecord[] = [];
+    const emailAttachments: Array<{ filename: string; content: Buffer }> = [];
+
+    for (const uploadedFile of uploadedFiles) {
       if (uploadedFile.size > MAX_FILE_BYTES) {
         return NextResponse.json(
-          { error: "File must be 10 MB or smaller" },
+          { error: `"${uploadedFile.name}" exceeds the 10 MB per-file limit.` },
           { status: 400 }
         );
       }
       const mime = uploadedFile.type || "application/octet-stream";
       if (mime !== "application/octet-stream" && !ALLOWED_MIME_TYPES.has(mime)) {
         return NextResponse.json(
-          { error: "Unsupported file type. Please upload PDF, image, Word, Excel, or CSV." },
+          { error: `Unsupported file type for "${uploadedFile.name}". Please upload PDF, image, Word, Excel, or CSV.` },
           { status: 400 }
         );
       }
 
       const fileBuf = Buffer.from(await uploadedFile.arrayBuffer());
-      uploadedFileBuffer = fileBuf;
+      emailAttachments.push({ filename: uploadedFile.name, content: fileBuf });
       const safeName = uploadedFile.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
-      const s3Key = `rfqs/${rfq.organizationId}/${rfq.id}/${Date.now()}-${safeName}`;
+      const s3Key = `rfqs/${rfq.organizationId}/${rfq.id}/${Date.now()}-${randomUUID().slice(0, 8)}-${safeName}`;
 
+      let key: string;
       if (process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY && process.env.S3_BUCKET) {
         await uploadObject(s3Key, fileBuf, mime);
-        attachmentKey = s3Key;
+        key = s3Key;
       } else {
-        attachmentKey = `data:${mime};base64,${fileBuf.toString("base64")}`;
+        key = `data:${mime};base64,${fileBuf.toString("base64")}`;
       }
-      attachmentName = uploadedFile.name;
-      attachmentContentType = mime;
+
+      newAttachments.push({
+        id: randomUUID(),
+        name: uploadedFile.name,
+        key,
+        contentType: mime,
+        size: uploadedFile.size,
+      });
     }
+
+    const finalAttachments = [...retainedAttachments, ...newAttachments];
+    const primaryAttachment = finalAttachments[0] ?? null;
+    const attachmentName = primaryAttachment?.name ?? null;
+    const attachmentKey = primaryAttachment?.key ?? null;
+    const attachmentContentType = primaryAttachment?.contentType ?? null;
 
     let subtotal = 0;
     let itemsTaxTotal = 0;
@@ -297,6 +387,7 @@ export async function POST(
         attachmentName,
         attachmentKey,
         attachmentContentType,
+        attachments: finalAttachments,
         updatedAt: new Date(),
       })
       .where(eq(requestForQuotation.id, rfq.id))
@@ -377,8 +468,8 @@ export async function POST(
           quoteValidUntil
             ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Valid Until</td><td style="padding:6px 0;color:#111827;">${esc(formatDate(quoteValidUntil))}</td></tr>`
             : "",
-          attachmentName
-            ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Attachment</td><td style="padding:6px 0;color:#111827;">${esc(attachmentName)}</td></tr>`
+          finalAttachments.length > 0
+            ? `<tr><td style="padding:6px 12px 6px 0;color:#6b7280;">Attachments (${finalAttachments.length})</td><td style="padding:6px 0;color:#111827;">${finalAttachments.map((a) => esc(a.name)).join(", ")}</td></tr>`
             : "",
         ]
           .filter(Boolean)
@@ -409,10 +500,7 @@ export async function POST(
         `;
 
         const subject = `${isRevision ? "Revised Quotation Received" : "Quotation Received"}: ${rfq.rfqNumber} from ${supplierName}`;
-        const attachments =
-          uploadedFileBuffer && attachmentName
-            ? [{ filename: attachmentName, content: uploadedFileBuffer }]
-            : undefined;
+        const attachments = emailAttachments.length > 0 ? emailAttachments : undefined;
 
         for (const to of recipientSet) {
           if (smtp && smtp.isVerified) {
@@ -449,6 +537,12 @@ export async function POST(
         supplierQuoteRef: updated.supplierQuoteRef,
         supplierNotes: updated.supplierNotes,
         attachmentName: updated.attachmentName,
+        attachments: finalAttachments.map((a) => ({
+          id: a.id,
+          name: a.name,
+          contentType: a.contentType,
+          size: a.size,
+        })),
         receivedAt: updated.receivedAt,
       },
     });
