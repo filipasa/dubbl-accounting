@@ -629,14 +629,6 @@ export default function BillsPage() {
             <Truck className="mr-2 size-4" />
             Bill from shipment
           </Button>
-          <Button
-            size="sm"
-            onClick={() => openDrawer("bill")}
-            className="bg-emerald-600 hover:bg-emerald-700"
-          >
-            <Plus className="mr-2 size-4" />
-            New bill
-          </Button>
         </div>
         <ShipmentBillDrawer
           open={shipmentBillOpen}
