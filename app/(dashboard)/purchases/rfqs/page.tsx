@@ -102,25 +102,26 @@ function buildColumns(): Column<RfqItem>[] {
       key: "status",
       header: "Status",
       className: "w-44",
-      render: (r) => (
-        <div className="flex flex-wrap items-center gap-1.5">
-          <Badge variant="outline" className={statusColors[r.status] || ""}>
-            {r.status === "converted" && r.convertedPo
-              ? `Converted → ${r.convertedPo.poNumber}`
-              : statusLabels[r.status] || r.status}
-          </Badge>
-          {r.convertedPo && (
-            <Link
-              href={`/purchases/orders/${r.convertedPo.id}`}
-              onClick={(e) => e.stopPropagation()}
-              className="text-xs font-mono font-medium text-purple-700 hover:underline dark:text-purple-300"
-              title={`Open ${r.convertedPo.poNumber}`}
+      render: (r) =>
+        r.status === "converted" && r.convertedPo ? (
+          <Link
+            href={`/purchases/orders/${r.convertedPo.id}`}
+            onClick={(e) => e.stopPropagation()}
+            title={`Open ${r.convertedPo.poNumber}`}
+            className="inline-block"
+          >
+            <Badge
+              variant="outline"
+              className={`${statusColors[r.status] || ""} hover:bg-purple-100 dark:hover:bg-purple-900/60 transition-colors cursor-pointer`}
             >
-              View
-            </Link>
-          )}
-        </div>
-      ),
+              Converted → {r.convertedPo.poNumber}
+            </Badge>
+          </Link>
+        ) : (
+          <Badge variant="outline" className={statusColors[r.status] || ""}>
+            {statusLabels[r.status] || r.status}
+          </Badge>
+        ),
     },
     {
       key: "total",
