@@ -571,7 +571,7 @@ export default function RfqDetailPage() {
               onClick={() => setEditOpen(true)}
             >
               <Pencil className="mr-2 size-4" />
-              {rfq.status === "draft" ? "Edit" : "Edit / Enter Prices"}
+              Edit
             </Button>
           )}
 
