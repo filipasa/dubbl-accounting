@@ -620,16 +620,6 @@ export default function BillsPage() {
         title="Bills"
         description="View, filter, and manage all your bills."
       >
-        <div className="flex flex-wrap items-center justify-end gap-2 mb-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setShipmentBillOpen(true)}
-          >
-            <Truck className="mr-2 size-4" />
-            Bill from shipment
-          </Button>
-        </div>
         <ShipmentBillDrawer
           open={shipmentBillOpen}
           onOpenChange={setShipmentBillOpen}
@@ -650,14 +640,24 @@ export default function BillsPage() {
               </Tabs>
             </div>
 
-            <Button
-              onClick={() => openDrawer("bill")}
-              size="sm"
-              className="bg-emerald-600 hover:bg-emerald-700"
-            >
-              <Plus className="mr-2 size-4" />
-              New Bill
-            </Button>
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShipmentBillOpen(true)}
+              >
+                <Truck className="mr-2 size-4" />
+                Bill from shipment
+              </Button>
+              <Button
+                onClick={() => openDrawer("bill")}
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700"
+              >
+                <Plus className="mr-2 size-4" />
+                New Bill
+              </Button>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">

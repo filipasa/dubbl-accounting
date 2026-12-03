@@ -501,7 +501,6 @@ export default function PODetailPage() {
               </div>
               <p className="text-sm text-muted-foreground mt-0.5">
                 {po.contact?.name || "Unknown supplier"}
-                {po.deliveryDate && <span> · Expected Ready {formatDate(po.deliveryDate)}</span>}
               </p>
             </div>
           </div>
