@@ -14,6 +14,7 @@ import {
   Loader2,
 } from "lucide-react";
 import { useCreateDrawer } from "@/components/dashboard/create-drawer";
+import { ShipmentBillDrawer } from "@/components/dashboard/shipment-bill-drawer";
 import { useDocumentTitle } from "@/lib/hooks/use-document-title";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { DataTable, type Column } from "@/components/dashboard/data-table";
@@ -161,6 +162,7 @@ export default function PurchaseOrdersPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [fetchKey, setFetchKey] = useState(0);
+  const [shipmentBillOpen, setShipmentBillOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -394,6 +396,14 @@ export default function PurchaseOrdersPage() {
           description="Create and manage purchase orders for suppliers."
         >
           <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShipmentBillOpen(true)}
+          >
+            <Truck className="mr-2 size-4" />
+            Bill from shipment
+          </Button>
+          <Button
             size="sm"
             onClick={() => openDrawer("purchaseOrder")}
             className="bg-emerald-600 hover:bg-emerald-700"
@@ -402,6 +412,11 @@ export default function PurchaseOrdersPage() {
             New purchase order
           </Button>
         </PageHeader>
+        <ShipmentBillDrawer
+          open={shipmentBillOpen}
+          onOpenChange={setShipmentBillOpen}
+          onCreated={() => setFetchKey((k) => k + 1)}
+        />
 
         {/* Stats strip */}
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:gap-4 lg:grid-cols-4">

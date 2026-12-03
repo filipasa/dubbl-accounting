@@ -13,7 +13,9 @@ import {
   CheckCircle2,
   Loader2,
   FileText,
+  Truck,
 } from "lucide-react";
+import { ShipmentBillDrawer } from "@/components/dashboard/shipment-bill-drawer";
 import { Section } from "@/components/dashboard/section";
 import { DataTable, type Column } from "@/components/dashboard/data-table";
 import { Badge } from "@/components/ui/badge";
@@ -190,6 +192,7 @@ export default function BillsPage() {
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
   const [fetchKey, setFetchKey] = useState(0);
+  const [shipmentBillOpen, setShipmentBillOpen] = useState(false);
   const [page, setPage] = useState(1);
   const [hasMore, setHasMore] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
@@ -613,7 +616,33 @@ export default function BillsPage() {
 
       <div className="h-px bg-border" />
 
-      <Section title="Bills" description="View, filter, and manage all your bills.">
+      <Section
+        title="Bills"
+        description="View, filter, and manage all your bills."
+      >
+        <div className="flex flex-wrap items-center justify-end gap-2 mb-3">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => setShipmentBillOpen(true)}
+          >
+            <Truck className="mr-2 size-4" />
+            Bill from shipment
+          </Button>
+          <Button
+            size="sm"
+            onClick={() => openDrawer("bill")}
+            className="bg-emerald-600 hover:bg-emerald-700"
+          >
+            <Plus className="mr-2 size-4" />
+            New bill
+          </Button>
+        </div>
+        <ShipmentBillDrawer
+          open={shipmentBillOpen}
+          onOpenChange={setShipmentBillOpen}
+          onCreated={() => setFetchKey((k) => k + 1)}
+        />
         <div className="space-y-4">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <div className="overflow-x-auto -mx-3 px-3 sm:mx-0 sm:px-0">
