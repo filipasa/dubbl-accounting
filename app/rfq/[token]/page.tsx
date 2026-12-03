@@ -701,7 +701,7 @@ export default function PublicRfqResponsePage() {
             </div>
 
             {/* Lead Time, Delivery, Tax, Validity, Notes & File Upload */}
-            <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-5">
+            <div className="rounded-xl border border-gray-200 bg-white p-6 shadow-sm space-y-5 overflow-hidden">
               <h2 className="text-base font-semibold text-gray-900">
                 Quotation Details
               </h2>
@@ -753,7 +753,7 @@ export default function PublicRfqResponsePage() {
                     className={`font-mono tabular-nums ${lightInputClass}`}
                   />
                 </div>
-                <div className="space-y-1.5">
+                <div className="space-y-1.5 min-w-0">
                   <Label htmlFor="validUntil" className="text-xs font-medium text-gray-700">
                     Quote Valid Until (optional)
                   </Label>
@@ -763,7 +763,7 @@ export default function PublicRfqResponsePage() {
                     disabled={isClosed}
                     value={quoteValidUntil}
                     onChange={(e) => setQuoteValidUntil(e.target.value)}
-                    className={lightInputClass}
+                    className={`block w-full min-w-0 max-w-full h-9 appearance-none text-left ${lightInputClass}`}
                   />
                 </div>
                 <div className="space-y-1.5 sm:col-span-2">
