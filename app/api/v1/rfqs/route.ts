@@ -94,7 +94,11 @@ export async function GET(request: Request) {
       orderBy: sortOrder === "asc" ? asc(orderCol) : desc(orderCol),
       limit,
       offset,
-      with: { contact: true, lines: true },
+      with: {
+        contact: true,
+        lines: true,
+        convertedPo: { columns: { id: true, poNumber: true, status: true } },
+      },
     });
 
     const [countResult] = await db

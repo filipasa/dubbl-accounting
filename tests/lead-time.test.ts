@@ -17,6 +17,8 @@ test("computeDueDateFromLeadTime handles working/business days skipping weekends
 
 test("computeDueDateFromLeadTime handles calendar days, months, hours, and explicit dates", () => {
   assert.equal(computeDueDateFromLeadTime("2026-12-02", "14 days"), "2026-12-16");
+  assert.equal(computeDueDateFromLeadTime("2026-12-03", "10 calendar days without delivery"), "2026-12-13");
+  assert.equal(computeDueDateFromLeadTime("2026-12-03", "7-10 cal days"), "2026-12-13");
   assert.equal(computeDueDateFromLeadTime("2026-12-02", "1 month"), "2027-01-02");
   assert.equal(computeDueDateFromLeadTime("2026-12-02", "48 hours"), "2026-12-04");
   assert.equal(computeDueDateFromLeadTime("2026-12-02", "20/12/2026"), "2026-12-20");

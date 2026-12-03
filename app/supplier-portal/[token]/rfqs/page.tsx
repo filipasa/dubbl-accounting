@@ -38,6 +38,7 @@ interface SupplierRfq {
   attachments?: Array<{ id: string; name: string; size?: number }>;
   receivedAt: string | null;
   responseToken: string | null;
+  convertedPo?: { id: string; poNumber: string } | null;
   lines: Array<{
     id: string;
     description: string;
@@ -172,6 +173,8 @@ export default function SupplierPortalRfqsPage() {
                       <Badge variant="outline" className={`text-xs ${cfg.className}`}>
                         {rfq.status === "sent" && rfq.receivedAt
                           ? "Reopened for Revision"
+                          : rfq.status === "converted" && rfq.convertedPo
+                          ? `Converted → ${rfq.convertedPo.poNumber}`
                           : cfg.label}
                       </Badge>
                       {rfq.reference && (

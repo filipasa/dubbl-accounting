@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { purchaseOrder, documentTemplate, organization } from "@/lib/db/schema";
+import { purchaseOrder, documentTemplate, organization, requestForQuotation } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getAuthContext } from "@/lib/api/auth-context";
 import { notDeleted } from "@/lib/db/soft-delete";
@@ -55,6 +55,21 @@ export async function GET(
       found.contact?.addresses as Record<string, { line1?: string; line2?: string; city?: string; state?: string; postalCode?: string; country?: string }> | null
     );
 
+    const sourceRfq = await db.query.requestForQuotation.findFirst({
+      where: and(
+        eq(requestForQuotation.organizationId, ctx.organizationId),
+        eq(requestForQuotation.convertedPoId, found.id),
+        notDeleted(requestForQuotation.deletedAt)
+      ),
+      columns: { rfqNumber: true },
+    });
+
+    const pdfReference = sourceRfq?.rfqNumber
+      ? found.reference && !found.reference.includes(sourceRfq.rfqNumber)
+        ? `${sourceRfq.rfqNumber} · ${found.reference}`
+        : found.reference || sourceRfq.rfqNumber
+      : found.reference;
+
     const taxLabel = resolveTaxLabel(found.lines, found.taxTotal);
 
     const docData: DocumentData = {
@@ -79,7 +94,7 @@ export async function GET(
       taxLabel,
       total: found.total,
       currencyCode: found.currencyCode,
-      reference: found.reference,
+      reference: pdfReference,
       notes: found.notes,
     };
 

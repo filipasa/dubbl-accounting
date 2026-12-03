@@ -29,6 +29,7 @@ export async function GET(
         notDeleted(requestForQuotation.deletedAt)
       ),
       with: {
+        convertedPo: { columns: { id: true, poNumber: true, status: true } },
         lines: {
           orderBy: (l, { asc }) => [asc(l.sortOrder)],
         },
@@ -73,6 +74,9 @@ export async function GET(
               : [],
           receivedAt: r.receivedAt,
           responseToken,
+          convertedPo: r.convertedPo
+            ? { id: r.convertedPo.id, poNumber: r.convertedPo.poNumber }
+            : null,
           lines: r.lines.map((l) => ({
             id: l.id,
             description: l.description,

@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { purchaseOrder, purchaseOrderLine } from "@/lib/db/schema";
-import { eq, and, desc, sql } from "drizzle-orm";
+import { purchaseOrder, purchaseOrderLine, requestForQuotation } from "@/lib/db/schema";
+import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import { getAuthContext } from "@/lib/api/auth-context";
 import { requireRole } from "@/lib/api/require-role";
 import { handleError } from "@/lib/api/response";
@@ -57,13 +57,36 @@ export async function GET(request: Request) {
       with: { contact: true },
     });
 
+    const poIds = purchaseOrders.map((p) => p.id);
+    const sourceRfqByPoId = new Map<string, { id: string; rfqNumber: string }>();
+    if (poIds.length > 0) {
+      const linkedRfqs = await db.query.requestForQuotation.findMany({
+        where: and(
+          eq(requestForQuotation.organizationId, ctx.organizationId),
+          inArray(requestForQuotation.convertedPoId, poIds),
+          notDeleted(requestForQuotation.deletedAt)
+        ),
+        columns: { id: true, rfqNumber: true, convertedPoId: true },
+      });
+      for (const r of linkedRfqs) {
+        if (r.convertedPoId) {
+          sourceRfqByPoId.set(r.convertedPoId, { id: r.id, rfqNumber: r.rfqNumber });
+        }
+      }
+    }
+
+    const enrichedPos = purchaseOrders.map((p) => ({
+      ...p,
+      sourceRfq: sourceRfqByPoId.get(p.id) ?? null,
+    }));
+
     const [countResult] = await db
       .select({ count: sql<number>`count(*)`.mapWith(Number) })
       .from(purchaseOrder)
       .where(and(...conditions));
 
     return NextResponse.json(
-      paginatedResponse(purchaseOrders, Number(countResult?.count || 0), page, limit)
+      paginatedResponse(enrichedPos, Number(countResult?.count || 0), page, limit)
     );
   } catch (err) {
     return handleError(err);

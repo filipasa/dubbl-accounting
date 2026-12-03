@@ -67,6 +67,12 @@ export async function POST(
       rfq.supplierNotes ? `Supplier Notes: ${rfq.supplierNotes}` : null,
     ].filter(Boolean);
 
+    const extraRef = rfq.supplierQuoteRef?.trim() || rfq.reference?.trim() || null;
+    const poReference =
+      extraRef && extraRef !== rfq.rfqNumber
+        ? `${rfq.rfqNumber} · ${extraRef}`
+        : rfq.rfqNumber;
+
     const [po] = await db
       .insert(purchaseOrder)
       .values({
@@ -75,7 +81,7 @@ export async function POST(
         poNumber,
         issueDate: today,
         deliveryDate: computedDueDate,
-        reference: rfq.supplierQuoteRef || rfq.reference || rfq.rfqNumber,
+        reference: poReference,
         notes: noteParts.length > 0 ? noteParts.join("\n") : null,
         subtotal: rfq.subtotal + (rfq.deliveryFee || 0),
         taxTotal: rfq.taxTotal,

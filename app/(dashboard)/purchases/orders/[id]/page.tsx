@@ -42,6 +42,7 @@ interface PODetail {
   subtotal: number;
   total: number;
   contact: { name: string; email: string | null } | null;
+  sourceRfq?: { id: string; rfqNumber: string } | null;
   lines: {
     id: string;
     description: string;
@@ -484,9 +485,17 @@ export default function PODetailPage() {
               <Link href="/purchases/orders"><ArrowLeft className="size-4" /></Link>
             </Button>
             <div>
-              <div className="flex items-center gap-2.5">
+              <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-lg font-semibold tracking-tight">{po.poNumber}</h1>
                 <Badge variant="outline" className={sc.class}>{statusLabels[po.status] || po.status}</Badge>
+                {po.sourceRfq && (
+                  <Link
+                    href={`/purchases/rfqs/${po.sourceRfq.id}`}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-xs font-mono font-medium text-emerald-700 hover:bg-emerald-100 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  >
+                    From {po.sourceRfq.rfqNumber}
+                  </Link>
+                )}
               </div>
               <p className="text-sm text-muted-foreground mt-0.5">
                 {po.contact?.name || "Unknown supplier"}

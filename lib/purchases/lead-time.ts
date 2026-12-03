@@ -123,8 +123,8 @@ export function computeDueDateFromLeadTime(
     return formatIsoDate(addMonths(start, months));
   }
 
-  // 7. Calendar days
-  const days = matchUnit("days?|d");
+  // 7. Calendar days (supports "10 days", "10 calendar days", "10 cal days", "10d")
+  const days = matchUnit("(?:calendar|cal\\.?)\\s*days?|days?|d");
   if (days !== null) {
     return formatIsoDate(addCalendarDays(start, days));
   }

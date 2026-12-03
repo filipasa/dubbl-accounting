@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { purchaseOrder } from "@/lib/db/schema";
-import { eq, and, ne, desc } from "drizzle-orm";
+import { purchaseOrder, requestForQuotation } from "@/lib/db/schema";
+import { eq, and, ne, desc, inArray } from "drizzle-orm";
 import { notDeleted } from "@/lib/db/soft-delete";
 import {
   resolveSupplierPortalToken,
@@ -35,6 +35,25 @@ export async function GET(
       orderBy: [desc(purchaseOrder.issueDate), desc(purchaseOrder.createdAt)],
     });
 
+    const poIds = pos.map((p) => p.id);
+    const sourceRfqByPoId = new Map<string, { id: string; rfqNumber: string }>();
+    if (poIds.length > 0) {
+      const linkedRfqs = await db.query.requestForQuotation.findMany({
+        where: and(
+          eq(requestForQuotation.organizationId, ctx.organizationId),
+          eq(requestForQuotation.contactId, ctx.contactId),
+          inArray(requestForQuotation.convertedPoId, poIds),
+          notDeleted(requestForQuotation.deletedAt)
+        ),
+        columns: { id: true, rfqNumber: true, convertedPoId: true },
+      });
+      for (const r of linkedRfqs) {
+        if (r.convertedPoId) {
+          sourceRfqByPoId.set(r.convertedPoId, { id: r.id, rfqNumber: r.rfqNumber });
+        }
+      }
+    }
+
     return NextResponse.json({
       purchaseOrders: pos.map((p) => ({
         id: p.id,
@@ -43,6 +62,7 @@ export async function GET(
         deliveryDate: p.deliveryDate,
         status: p.status,
         reference: p.reference,
+        sourceRfq: sourceRfqByPoId.get(p.id) ?? null,
         notes: p.notes,
         currencyCode: p.currencyCode || ctx.organization.defaultCurrency || "GBP",
         subtotal: p.subtotal,

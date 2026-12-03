@@ -21,6 +21,7 @@ interface SupplierPo {
   deliveryDate: string | null;
   status: string;
   reference: string | null;
+  sourceRfq?: { id: string; rfqNumber: string } | null;
   notes: string | null;
   currencyCode: string;
   subtotal: number;
@@ -112,6 +113,14 @@ export default function SupplierPortalPurchaseOrdersPage() {
                       >
                         {po.status}
                       </Badge>
+                      {po.sourceRfq && (
+                        <Badge
+                          variant="outline"
+                          className="border-emerald-200 bg-emerald-50 text-emerald-700 font-mono text-xs"
+                        >
+                          From {po.sourceRfq.rfqNumber}
+                        </Badge>
+                      )}
                       {po.reference && (
                         <span className="text-xs text-gray-500">
                           Ref: {po.reference}

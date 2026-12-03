@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useDebounce } from "@/lib/hooks/use-debounce";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Plus,
   ClipboardList,
@@ -42,6 +43,7 @@ interface PO {
   status: string;
   total: number;
   contact: { name: string } | null;
+  sourceRfq?: { id: string; rfqNumber: string } | null;
 }
 
 const statusColors: Record<string, string> = {
@@ -72,8 +74,22 @@ function buildColumns(): Column<PO>[] {
       key: "number",
       header: "Number",
       sortKey: "number",
-      className: "w-32",
-      render: (r) => <span className="font-mono text-sm">{r.poNumber}</span>,
+      className: "w-36",
+      render: (r) => (
+        <div className="flex flex-col">
+          <span className="font-mono text-sm">{r.poNumber}</span>
+          {r.sourceRfq && (
+            <Link
+              href={`/purchases/rfqs/${r.sourceRfq.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className="text-[11px] font-mono text-emerald-700 hover:underline dark:text-emerald-400"
+              title={`Created from ${r.sourceRfq.rfqNumber}`}
+            >
+              From {r.sourceRfq.rfqNumber}
+            </Link>
+          )}
+        </div>
+      ),
     },
     {
       key: "contact",

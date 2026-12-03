@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from "react";
 import { useDebounce } from "@/lib/hooks/use-debounce";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import {
   Plus,
   FileQuestion,
@@ -41,6 +42,7 @@ interface RfqItem {
   total: number;
   currencyCode: string;
   contact: { name: string } | null;
+  convertedPo?: { id: string; poNumber: string; status: string } | null;
   lines: { id: string }[];
 }
 
@@ -99,11 +101,25 @@ function buildColumns(): Column<RfqItem>[] {
     {
       key: "status",
       header: "Status",
-      className: "w-32",
+      className: "w-44",
       render: (r) => (
-        <Badge variant="outline" className={statusColors[r.status] || ""}>
-          {statusLabels[r.status] || r.status}
-        </Badge>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge variant="outline" className={statusColors[r.status] || ""}>
+            {r.status === "converted" && r.convertedPo
+              ? `Converted → ${r.convertedPo.poNumber}`
+              : statusLabels[r.status] || r.status}
+          </Badge>
+          {r.convertedPo && (
+            <Link
+              href={`/purchases/orders/${r.convertedPo.id}`}
+              onClick={(e) => e.stopPropagation()}
+              className="text-xs font-mono font-medium text-purple-700 hover:underline dark:text-purple-300"
+              title={`Open ${r.convertedPo.poNumber}`}
+            >
+              View
+            </Link>
+          )}
+        </div>
       ),
     },
     {

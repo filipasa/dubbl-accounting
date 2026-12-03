@@ -687,8 +687,19 @@ export default function RfqDetailPage() {
 
         <div className="flex flex-wrap items-center gap-2 sm:gap-3">
           <Badge variant="outline" className={statusColors[rfq.status] || ""}>
-            {statusLabels[rfq.status] || rfq.status}
+            {rfq.status === "converted" && rfq.convertedPo
+              ? `converted to ${rfq.convertedPo.poNumber}`
+              : statusLabels[rfq.status] || rfq.status}
           </Badge>
+          {rfq.convertedPo && (
+            <Link
+              href={`/purchases/orders/${rfq.convertedPo.id}`}
+              className="inline-flex items-center gap-1 rounded-md border border-purple-200 bg-purple-50/70 px-2 py-0.5 text-xs font-mono font-medium text-purple-700 hover:bg-purple-100 dark:border-purple-800 dark:bg-purple-950/60 dark:text-purple-300"
+            >
+              <FileText className="size-3" />
+              {rfq.convertedPo.poNumber}
+            </Link>
+          )}
           <span className="text-xs sm:text-sm text-muted-foreground">
             Issued {formatDate(rfq.issueDate)}
             {rfq.responseDeadline

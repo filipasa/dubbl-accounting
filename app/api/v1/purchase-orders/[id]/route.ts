@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { purchaseOrder, purchaseOrderLine } from "@/lib/db/schema";
+import { purchaseOrder, purchaseOrderLine, requestForQuotation } from "@/lib/db/schema";
 import { eq, and } from "drizzle-orm";
 import { getAuthContext } from "@/lib/api/auth-context";
 import { requireRole } from "@/lib/api/require-role";
@@ -50,7 +50,22 @@ export async function GET(
     });
 
     if (!found) return notFound("Purchase order");
-    return NextResponse.json({ purchaseOrder: found });
+
+    const sourceRfq = await db.query.requestForQuotation.findFirst({
+      where: and(
+        eq(requestForQuotation.organizationId, ctx.organizationId),
+        eq(requestForQuotation.convertedPoId, found.id),
+        notDeleted(requestForQuotation.deletedAt)
+      ),
+      columns: { id: true, rfqNumber: true },
+    });
+
+    return NextResponse.json({
+      purchaseOrder: {
+        ...found,
+        sourceRfq: sourceRfq ?? null,
+      },
+    });
   } catch (err) {
     return handleError(err);
   }
