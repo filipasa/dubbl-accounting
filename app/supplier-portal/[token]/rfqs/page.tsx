@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -14,6 +14,11 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  PortalFilterBar,
+  PortalPagination,
+  type PortalSortOrder,
+} from "@/components/supplier-portal/portal-list-controls";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 
@@ -73,6 +78,12 @@ export default function SupplierPortalRfqsPage() {
   const [rfqs, setRfqs] = useState<SupplierRfq[]>([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState<"all" | "sent" | "received" | "converted">("all");
+  const [search, setSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sortOrder, setSortOrder] = useState<PortalSortOrder>("newest");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -84,6 +95,45 @@ export default function SupplierPortalRfqsPage() {
       .finally(() => setLoading(false));
   }, [token]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [filter, search, dateFrom, dateTo, sortOrder]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = rfqs.filter((r) => {
+      if (filter !== "all" && r.status !== filter) return false;
+      if (dateFrom && r.issueDate < dateFrom) return false;
+      if (dateTo && r.issueDate > dateTo) return false;
+      if (q) {
+        const hay = [
+          r.rfqNumber,
+          r.reference,
+          r.supplierQuoteRef,
+          r.convertedPo?.poNumber,
+          ...r.lines.map((l) => l.description),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortOrder === "oldest") return a.issueDate.localeCompare(b.issueDate);
+      if (sortOrder === "highest") return b.total - a.total;
+      if (sortOrder === "lowest") return a.total - b.total;
+      return b.issueDate.localeCompare(a.issueDate);
+    });
+  }, [rfqs, filter, search, dateFrom, dateTo, sortOrder]);
+
+  const paginated = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, page, pageSize]);
+
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16 text-sm text-gray-500">
@@ -92,9 +142,6 @@ export default function SupplierPortalRfqsPage() {
       </div>
     );
   }
-
-  const filtered =
-    filter === "all" ? rfqs : rfqs.filter((r) => r.status === filter);
 
   return (
     <div className="space-y-5">
@@ -142,17 +189,37 @@ export default function SupplierPortalRfqsPage() {
         </div>
       </div>
 
+      <PortalFilterBar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search RFQ #, ref, PO #, or item..."
+        dateFrom={dateFrom}
+        onDateFromChange={setDateFrom}
+        dateTo={dateTo}
+        onDateToChange={setDateTo}
+        sortOrder={sortOrder}
+        onSortOrderChange={setSortOrder}
+        onClear={() => {
+          setSearch("");
+          setDateFrom("");
+          setDateTo("");
+          setSortOrder("newest");
+        }}
+      />
+
       {filtered.length === 0 ? (
         <div className="rounded-xl border border-gray-200 bg-white p-12 text-center shadow-sm">
           <FileQuestion className="size-10 text-gray-300 mx-auto mb-3" />
           <p className="text-sm font-medium text-gray-700">No RFQs found</p>
           <p className="text-xs text-gray-500 mt-1">
-            When the buyer sends you a Request for Quotation, it will appear here.
+            {rfqs.length > 0
+              ? "Try adjusting your search or date filters."
+              : "When the buyer sends you a Request for Quotation, it will appear here."}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {filtered.map((rfq) => {
+          {paginated.map((rfq) => {
             const isExpanded = expandedId === rfq.id;
             const totalQty = Number(
               (rfq.lines.reduce((sum, l) => sum + (l.quantity || 0), 0) / 100).toFixed(2)
@@ -386,6 +453,13 @@ export default function SupplierPortalRfqsPage() {
               </div>
             );
           })}
+          <PortalPagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       )}
     </div>

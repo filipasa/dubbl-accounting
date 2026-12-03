@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams } from "next/navigation";
 import {
   Receipt,
@@ -11,6 +11,11 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  PortalFilterBar,
+  PortalPagination,
+  type PortalSortOrder,
+} from "@/components/supplier-portal/portal-list-controls";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 
@@ -71,6 +76,23 @@ export default function SupplierPortalBillsPage() {
   const [loading, setLoading] = useState(true);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
+  // Bills filters & pagination
+  const [billStatusFilter, setBillStatusFilter] = useState<"all" | "unpaid" | "paid" | "overdue">("all");
+  const [billSearch, setBillSearch] = useState("");
+  const [billDateFrom, setBillDateFrom] = useState("");
+  const [billDateTo, setBillDateTo] = useState("");
+  const [billSort, setBillSort] = useState<PortalSortOrder>("newest");
+  const [billPage, setBillPage] = useState(1);
+  const [billPageSize, setBillPageSize] = useState(10);
+
+  // Payments filters & pagination
+  const [paySearch, setPaySearch] = useState("");
+  const [payDateFrom, setPayDateFrom] = useState("");
+  const [payDateTo, setPayDateTo] = useState("");
+  const [paySort, setPaySort] = useState<PortalSortOrder>("newest");
+  const [payPage, setPayPage] = useState(1);
+  const [payPageSize, setPayPageSize] = useState(10);
+
   useEffect(() => {
     if (!token) return;
     fetch(`/api/supplier-portal/${token}/bills`)
@@ -82,6 +104,90 @@ export default function SupplierPortalBillsPage() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [token]);
+
+  useEffect(() => {
+    setBillPage(1);
+  }, [billStatusFilter, billSearch, billDateFrom, billDateTo, billSort]);
+
+  useEffect(() => {
+    setPayPage(1);
+  }, [paySearch, payDateFrom, payDateTo, paySort]);
+
+  const filteredBills = useMemo(() => {
+    const q = billSearch.trim().toLowerCase();
+    const list = bills.filter((b) => {
+      if (billStatusFilter === "paid" && b.status !== "paid") return false;
+      if (billStatusFilter === "overdue" && b.status !== "overdue") return false;
+      if (
+        billStatusFilter === "unpaid" &&
+        b.status !== "received" &&
+        b.status !== "partial" &&
+        b.status !== "overdue" &&
+        b.status !== "pending_approval"
+      ) {
+        return false;
+      }
+      if (billDateFrom && b.issueDate < billDateFrom) return false;
+      if (billDateTo && b.issueDate > billDateTo) return false;
+      if (q) {
+        const hay = [
+          b.billNumber,
+          b.reference,
+          ...b.lines.map((l) => l.description),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (billSort === "oldest") return a.issueDate.localeCompare(b.issueDate);
+      if (billSort === "highest") return b.total - a.total;
+      if (billSort === "lowest") return a.total - b.total;
+      return b.issueDate.localeCompare(a.issueDate);
+    });
+  }, [bills, billStatusFilter, billSearch, billDateFrom, billDateTo, billSort]);
+
+  const paginatedBills = useMemo(() => {
+    const start = (billPage - 1) * billPageSize;
+    return filteredBills.slice(start, start + billPageSize);
+  }, [filteredBills, billPage, billPageSize]);
+
+  const filteredPayments = useMemo(() => {
+    const q = paySearch.trim().toLowerCase();
+    const list = payments.filter((p) => {
+      if (payDateFrom && p.date < payDateFrom) return false;
+      if (payDateTo && p.date > payDateTo) return false;
+      if (q) {
+        const hay = [
+          p.paymentNumber,
+          p.reference,
+          p.notes,
+          methodLabels[p.method] || p.method,
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (paySort === "oldest") return a.date.localeCompare(b.date);
+      if (paySort === "highest") return b.amount - a.amount;
+      if (paySort === "lowest") return a.amount - b.amount;
+      return b.date.localeCompare(a.date);
+    });
+  }, [payments, paySearch, payDateFrom, payDateTo, paySort]);
+
+  const paginatedPayments = useMemo(() => {
+    const start = (payPage - 1) * payPageSize;
+    return filteredPayments.slice(start, start + payPageSize);
+  }, [filteredPayments, payPage, payPageSize]);
 
   if (loading) {
     return (
@@ -96,21 +202,75 @@ export default function SupplierPortalBillsPage() {
     <div className="space-y-8">
       {/* Bills Section */}
       <section className="space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-gray-900">Bills</h2>
-          <p className="text-xs text-gray-500">
-            Track bills recorded on your account and their current payment status.
-          </p>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div>
+            <h2 className="text-lg font-semibold text-gray-900">Bills</h2>
+            <p className="text-xs text-gray-500">
+              Track bills recorded on your account and their current payment status.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { key: "all", label: `All (${bills.length})` },
+                {
+                  key: "unpaid",
+                  label: `Unpaid (${bills.filter((b) => b.status !== "paid").length})`,
+                },
+                {
+                  key: "paid",
+                  label: `Paid (${bills.filter((b) => b.status === "paid").length})`,
+                },
+                {
+                  key: "overdue",
+                  label: `Overdue (${bills.filter((b) => b.status === "overdue").length})`,
+                },
+              ] as const
+            ).map((tab) => (
+              <button
+                key={tab.key}
+                type="button"
+                onClick={() => setBillStatusFilter(tab.key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
+                  billStatusFilter === tab.key
+                    ? "bg-emerald-600 text-white border-emerald-600"
+                    : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+                }`}
+              >
+                {tab.label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        {bills.length === 0 ? (
+        <PortalFilterBar
+          search={billSearch}
+          onSearchChange={setBillSearch}
+          searchPlaceholder="Search bill #, ref, or item..."
+          dateFrom={billDateFrom}
+          onDateFromChange={setBillDateFrom}
+          dateTo={billDateTo}
+          onDateToChange={setBillDateTo}
+          sortOrder={billSort}
+          onSortOrderChange={setBillSort}
+          onClear={() => {
+            setBillSearch("");
+            setBillDateFrom("");
+            setBillDateTo("");
+            setBillSort("newest");
+          }}
+        />
+
+        {filteredBills.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-white p-10 text-center shadow-sm">
             <Receipt className="size-9 text-gray-300 mx-auto mb-2.5" />
-            <p className="text-sm font-medium text-gray-700">No bills recorded yet</p>
+            <p className="text-sm font-medium text-gray-700">
+              {bills.length > 0 ? "No bills match your filters" : "No bills recorded yet"}
+            </p>
           </div>
         ) : (
           <div className="space-y-3">
-            {bills.map((b) => {
+            {paginatedBills.map((b) => {
               const isExpanded = expandedId === b.id;
               return (
                 <div
@@ -241,6 +401,13 @@ export default function SupplierPortalBillsPage() {
                 </div>
               );
             })}
+            <PortalPagination
+              page={billPage}
+              pageSize={billPageSize}
+              totalItems={filteredBills.length}
+              onPageChange={setBillPage}
+              onPageSizeChange={setBillPageSize}
+            />
           </div>
         )}
       </section>
@@ -254,49 +421,76 @@ export default function SupplierPortalBillsPage() {
           </p>
         </div>
 
-        {payments.length === 0 ? (
+        <PortalFilterBar
+          search={paySearch}
+          onSearchChange={setPaySearch}
+          searchPlaceholder="Search payment #, reference, or method..."
+          dateFrom={payDateFrom}
+          onDateFromChange={setPayDateFrom}
+          dateTo={payDateTo}
+          onDateToChange={setPayDateTo}
+          sortOrder={paySort}
+          onSortOrderChange={setPaySort}
+          onClear={() => {
+            setPaySearch("");
+            setPayDateFrom("");
+            setPayDateTo("");
+            setPaySort("newest");
+          }}
+        />
+
+        {filteredPayments.length === 0 ? (
           <div className="rounded-xl border border-gray-200 bg-white p-10 text-center shadow-sm">
             <CreditCard className="size-9 text-gray-300 mx-auto mb-2.5" />
             <p className="text-sm font-medium text-gray-700">
-              No payments recorded yet
+              {payments.length > 0 ? "No payments match your filters" : "No payments recorded yet"}
             </p>
           </div>
         ) : (
-          <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500">
-                  <tr>
-                    <th className="text-left px-4 py-3 font-medium">Payment #</th>
-                    <th className="text-left px-4 py-3 font-medium">Date</th>
-                    <th className="text-left px-4 py-3 font-medium">Method</th>
-                    <th className="text-left px-4 py-3 font-medium">Reference</th>
-                    <th className="text-right px-4 py-3 font-medium">Amount</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-gray-200">
-                  {payments.map((p) => (
-                    <tr key={p.id}>
-                      <td className="px-4 py-3 font-mono font-medium text-gray-900">
-                        {p.paymentNumber}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600">
-                        {formatDate(p.date)}
-                      </td>
-                      <td className="px-4 py-3 text-gray-600">
-                        {methodLabels[p.method] || p.method}
-                      </td>
-                      <td className="px-4 py-3 text-gray-500">
-                        {p.reference || "—"}
-                      </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-700">
-                        {formatMoney(p.amount, p.currencyCode)}
-                      </td>
+          <div className="space-y-3">
+            <div className="rounded-xl border border-gray-200 bg-white shadow-sm overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-gray-50 border-b border-gray-200 text-xs text-gray-500">
+                    <tr>
+                      <th className="text-left px-4 py-3 font-medium">Payment #</th>
+                      <th className="text-left px-4 py-3 font-medium">Date</th>
+                      <th className="text-left px-4 py-3 font-medium">Method</th>
+                      <th className="text-left px-4 py-3 font-medium">Reference</th>
+                      <th className="text-right px-4 py-3 font-medium">Amount</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-gray-200">
+                    {paginatedPayments.map((p) => (
+                      <tr key={p.id}>
+                        <td className="px-4 py-3 font-mono font-medium text-gray-900">
+                          {p.paymentNumber}
+                        </td>
+                        <td className="px-4 py-3 text-gray-600">
+                          {formatDate(p.date)}
+                        </td>
+                        <td className="px-4 py-3 text-gray-600">
+                          {methodLabels[p.method] || p.method}
+                        </td>
+                        <td className="px-4 py-3 text-gray-500">
+                          {p.reference || "—"}
+                        </td>
+                        <td className="px-4 py-3 text-right font-mono font-semibold text-emerald-700">
+                          {formatMoney(p.amount, p.currencyCode)}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
+            <PortalPagination
+              page={payPage}
+              pageSize={payPageSize}
+              totalItems={filteredPayments.length}
+              onPageChange={setPayPage}
+              onPageSizeChange={setPayPageSize}
+            />
           </div>
         )}
       </section>

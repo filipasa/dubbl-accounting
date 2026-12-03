@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useMemo } from "react";
 import { useParams } from "next/navigation";
 import {
   ShoppingCart,
@@ -11,6 +11,11 @@ import {
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  PortalFilterBar,
+  PortalPagination,
+  type PortalSortOrder,
+} from "@/components/supplier-portal/portal-list-controls";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 
@@ -50,6 +55,13 @@ export default function SupplierPortalPurchaseOrdersPage() {
   const { token } = useParams<{ token: string }>();
   const [pos, setPos] = useState<SupplierPo[]>([]);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<"all" | "sent" | "partial" | "received" | "closed">("all");
+  const [search, setSearch] = useState("");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [sortOrder, setSortOrder] = useState<PortalSortOrder>("newest");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -60,6 +72,45 @@ export default function SupplierPortalPurchaseOrdersPage() {
       .catch(() => {})
       .finally(() => setLoading(false));
   }, [token]);
+
+  useEffect(() => {
+    setPage(1);
+  }, [statusFilter, search, dateFrom, dateTo, sortOrder]);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const list = pos.filter((p) => {
+      if (statusFilter !== "all" && p.status !== statusFilter) return false;
+      if (dateFrom && p.issueDate < dateFrom) return false;
+      if (dateTo && p.issueDate > dateTo) return false;
+      if (q) {
+        const hay = [
+          p.poNumber,
+          p.reference,
+          p.sourceRfq?.rfqNumber,
+          p.notes,
+          ...p.lines.map((l) => l.description),
+        ]
+          .filter(Boolean)
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    return [...list].sort((a, b) => {
+      if (sortOrder === "oldest") return a.issueDate.localeCompare(b.issueDate);
+      if (sortOrder === "highest") return b.total - a.total;
+      if (sortOrder === "lowest") return a.total - b.total;
+      return b.issueDate.localeCompare(a.issueDate);
+    });
+  }, [pos, statusFilter, search, dateFrom, dateTo, sortOrder]);
+
+  const paginated = useMemo(() => {
+    const start = (page - 1) * pageSize;
+    return filtered.slice(start, start + pageSize);
+  }, [filtered, page, pageSize]);
 
   if (loading) {
     return (
@@ -72,26 +123,73 @@ export default function SupplierPortalPurchaseOrdersPage() {
 
   return (
     <div className="space-y-5">
-      <div>
-        <h2 className="text-lg font-semibold text-gray-900">Purchase Orders</h2>
-        <p className="text-xs text-gray-500">
-          Review issued purchase orders, delivery dates, and download PDF copies.
-        </p>
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">Purchase Orders</h2>
+          <p className="text-xs text-gray-500">
+            Review issued purchase orders, expected ready dates, and download PDF copies.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {(
+            [
+              { key: "all", label: `All (${pos.length})` },
+              { key: "sent", label: `Ordered (${pos.filter((p) => p.status === "sent").length})` },
+              { key: "partial", label: `Partial (${pos.filter((p) => p.status === "partial").length})` },
+              { key: "received", label: `Received (${pos.filter((p) => p.status === "received").length})` },
+              { key: "closed", label: `Closed (${pos.filter((p) => p.status === "closed").length})` },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => setStatusFilter(tab.key)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors border ${
+                statusFilter === tab.key
+                  ? "bg-emerald-600 text-white border-emerald-600"
+                  : "bg-white text-gray-600 border-gray-200 hover:bg-gray-50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {pos.length === 0 ? (
+      <PortalFilterBar
+        search={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search PO #, order ref, RFQ #, or item..."
+        dateFrom={dateFrom}
+        onDateFromChange={setDateFrom}
+        dateTo={dateTo}
+        onDateToChange={setDateTo}
+        sortOrder={sortOrder}
+        onSortOrderChange={setSortOrder}
+        onClear={() => {
+          setSearch("");
+          setDateFrom("");
+          setDateTo("");
+          setSortOrder("newest");
+        }}
+      />
+
+      {filtered.length === 0 ? (
         <div className="rounded-xl border border-gray-200 bg-white p-12 text-center shadow-sm">
           <ShoppingCart className="size-10 text-gray-300 mx-auto mb-3" />
           <p className="text-sm font-medium text-gray-700">
-            No purchase orders yet
+            No purchase orders found
           </p>
           <p className="text-xs text-gray-500 mt-1">
-            Issued purchase orders will appear here automatically.
+            {pos.length > 0
+              ? "Try adjusting your search or date filters."
+              : "Issued purchase orders will appear here automatically."}
           </p>
         </div>
       ) : (
         <div className="space-y-3">
-          {pos.map((po) => {
+          {paginated.map((po) => {
             const isExpanded = expandedId === po.id;
             const totalQty = Number(
               (po.lines.reduce((sum, l) => sum + (l.quantity || 0), 0) / 100).toFixed(2)
@@ -256,6 +354,13 @@ export default function SupplierPortalPurchaseOrdersPage() {
               </div>
             );
           })}
+          <PortalPagination
+            page={page}
+            pageSize={pageSize}
+            totalItems={filtered.length}
+            onPageChange={setPage}
+            onPageSizeChange={setPageSize}
+          />
         </div>
       )}
     </div>
