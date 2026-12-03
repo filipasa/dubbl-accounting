@@ -15,9 +15,11 @@ import { formatDate } from "@/lib/date";
 import { resolvePublicBaseUrl } from "@/lib/public-url";
 import { sendPlatformEmail } from "@/lib/email/resend-client";
 import { sendEmail } from "@/lib/email/smtp-client";
-import { uploadObject } from "@/lib/s3";
+import { uploadObject, getObjectBuffer } from "@/lib/s3";
 import { randomUUID } from "crypto";
 import { z } from "zod";
+
+export const maxDuration = 60;
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB per file
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024; // 25 MB total across all files
@@ -215,6 +217,7 @@ export async function POST(
     let supplierNotes: string | null = null;
     const uploadedFiles: File[] = [];
     let keepAttachmentIds: string[] | null = null;
+    let preUploadedAttachments: RfqAttachmentRecord[] = [];
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
@@ -265,18 +268,50 @@ export async function POST(
       quoteValidUntil = body.quoteValidUntil ? String(body.quoteValidUntil).trim() : null;
       supplierQuoteRef = body.supplierQuoteRef ? String(body.supplierQuoteRef).trim() : null;
       supplierNotes = body.supplierNotes ? String(body.supplierNotes).trim() : null;
+
+      if (Array.isArray(body.keepAttachmentIds)) {
+        keepAttachmentIds = body.keepAttachmentIds.map(String);
+      }
+      if (Array.isArray(body.uploadedAttachments)) {
+        const expectedPrefix = `rfqs/${rfq.organizationId}/${rfq.id}/`;
+        for (const item of body.uploadedAttachments) {
+          if (
+            item &&
+            typeof item.id === "string" &&
+            typeof item.name === "string" &&
+            typeof item.key === "string" &&
+            (item.key.startsWith(expectedPrefix) || item.key.startsWith("data:"))
+          ) {
+            preUploadedAttachments.push({
+              id: item.id,
+              name: item.name,
+              key: item.key,
+              contentType:
+                typeof item.contentType === "string"
+                  ? item.contentType
+                  : "application/octet-stream",
+              size: typeof item.size === "number" ? item.size : undefined,
+            });
+          }
+        }
+      }
     }
 
     const priceByLineId = new Map(linesInput.map((l) => [l.id, l.unitPrice]));
 
-    // Validate & upload optional files (supports multiple files)
+    // Validate & upload optional files (supports multiple files + pre-uploaded files)
     const existingAttachments = normalizeAttachments(rfq);
     const retainedAttachments =
       keepAttachmentIds !== null
         ? existingAttachments.filter((a) => keepAttachmentIds!.includes(a.id))
         : existingAttachments;
 
-    if (retainedAttachments.length + uploadedFiles.length > MAX_FILES) {
+    if (
+      retainedAttachments.length +
+        preUploadedAttachments.length +
+        uploadedFiles.length >
+      MAX_FILES
+    ) {
       return NextResponse.json(
         { error: `You can attach up to ${MAX_FILES} files per quotation.` },
         { status: 400 }
@@ -291,7 +326,7 @@ export async function POST(
       );
     }
 
-    const newAttachments: RfqAttachmentRecord[] = [];
+    const newAttachments: RfqAttachmentRecord[] = [...preUploadedAttachments];
     const emailAttachments: Array<{ filename: string; content: Buffer }> = [];
 
     for (const uploadedFile of uploadedFiles) {
@@ -316,8 +351,13 @@ export async function POST(
 
       let key: string;
       if (process.env.S3_ACCESS_KEY_ID && process.env.S3_SECRET_ACCESS_KEY && process.env.S3_BUCKET) {
-        await uploadObject(s3Key, fileBuf, mime);
-        key = s3Key;
+        try {
+          await uploadObject(s3Key, fileBuf, mime);
+          key = s3Key;
+        } catch (s3Err) {
+          console.error("[Public RFQ POST] S3 upload failed, falling back to inline data URI:", s3Err);
+          key = `data:${mime};base64,${fileBuf.toString("base64")}`;
+        }
       } else {
         key = `data:${mime};base64,${fileBuf.toString("base64")}`;
       }
@@ -500,7 +540,45 @@ export async function POST(
         `;
 
         const subject = `${isRevision ? "Revised Quotation Received" : "Quotation Received"}: ${rfq.rfqNumber} from ${supplierName}`;
-        const attachments = emailAttachments.length > 0 ? emailAttachments : undefined;
+
+        // Attach uploaded files to the confirmation email (capped at 8 MB total so email providers accept it)
+        const MAX_EMAIL_ATTACHMENT_BYTES = 8 * 1024 * 1024;
+        const resolvedEmailAttachments: Array<{ filename: string; content: Buffer }> = [];
+        let emailAttBytes = 0;
+
+        for (const att of emailAttachments) {
+          if (emailAttBytes + att.content.length <= MAX_EMAIL_ATTACHMENT_BYTES) {
+            resolvedEmailAttachments.push(att);
+            emailAttBytes += att.content.length;
+          }
+        }
+
+        if (preUploadedAttachments.length > 0) {
+          for (const att of preUploadedAttachments) {
+            if (att.size && emailAttBytes + att.size > MAX_EMAIL_ATTACHMENT_BYTES) {
+              continue;
+            }
+            try {
+              let buf: Buffer | null = null;
+              if (att.key.startsWith("data:")) {
+                const m = att.key.match(/^data:[^;]+;base64,(.*)$/);
+                if (m) buf = Buffer.from(m[1], "base64");
+              } else {
+                const res = await getObjectBuffer(att.key);
+                buf = res.buffer;
+              }
+              if (buf && emailAttBytes + buf.length <= MAX_EMAIL_ATTACHMENT_BYTES) {
+                resolvedEmailAttachments.push({ filename: att.name, content: buf });
+                emailAttBytes += buf.length;
+              }
+            } catch {
+              // Skip if fetching attachment for email fails; file is still downloadable in Fixbooks
+            }
+          }
+        }
+
+        const attachments =
+          resolvedEmailAttachments.length > 0 ? resolvedEmailAttachments : undefined;
 
         for (const to of recipientSet) {
           if (smtp && smtp.isVerified) {

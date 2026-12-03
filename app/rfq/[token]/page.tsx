@@ -67,6 +67,7 @@ export default function PublicRfqResponsePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submitProgress, setSubmitProgress] = useState<string | null>(null);
   const [submitted, setSubmitted] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -168,39 +169,109 @@ export default function PublicRfqResponsePage() {
     }
 
     setSubmitting(true);
+    setSubmitProgress(null);
     try {
-      const formData = new FormData();
-      formData.append(
-        "lines",
-        JSON.stringify(
-          data.rfq.lines.map((l) => ({
-            id: l.id,
-            unitPrice: Math.max(0, parseFloat(unitPrices[l.id] || "0") || 0),
-          }))
-        )
-      );
-      formData.append("currencyCode", currencyCode);
-      if (leadTime.trim()) formData.append("leadTime", leadTime.trim());
-      if (deliveryFee.trim()) formData.append("deliveryFee", deliveryFee.trim());
-      if (taxRatePercent.trim())
-        formData.append("taxRatePercent", taxRatePercent.trim());
-      if (quoteValidUntil.trim())
-        formData.append("quoteValidUntil", quoteValidUntil.trim());
-      if (supplierQuoteRef.trim())
-        formData.append("supplierQuoteRef", supplierQuoteRef.trim());
-      if (supplierNotes.trim())
-        formData.append("supplierNotes", supplierNotes.trim());
-      formData.append(
-        "keepAttachmentIds",
-        JSON.stringify(keptAttachments.map((a) => a.id))
-      );
-      for (const f of files) {
-        formData.append("files", f);
+      const VERCEL_SAFE_SINGLE_FILE_BYTES = 4 * 1024 * 1024; // 4 MB (under Vercel's 4.5 MB limit)
+      const uploadedAttachments: Array<{
+        id: string;
+        name: string;
+        key: string;
+        contentType: string;
+        size?: number;
+      }> = [];
+
+      // Upload each file individually so multi-file submissions never exceed Vercel's 4.5 MB request limit
+      for (let i = 0; i < files.length; i++) {
+        const f = files[i];
+        setSubmitProgress(
+          files.length > 1
+            ? `Uploading file ${i + 1} of ${files.length}...`
+            : "Uploading file..."
+        );
+
+        if (f.size > 10 * 1024 * 1024) {
+          throw new Error(
+            `"${f.name}" is ${(f.size / (1024 * 1024)).toFixed(1)} MB. Maximum file size is 10 MB.`
+          );
+        }
+
+        if (f.size > VERCEL_SAFE_SINGLE_FILE_BYTES) {
+          // Request presigned S3 URL for large files (> 4 MB)
+          const presignRes = await fetch(`/api/rfq/${token}/upload`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "presign",
+              name: f.name,
+              contentType: f.type || "application/octet-stream",
+              size: f.size,
+            }),
+          });
+          const presignJson = await presignRes.json().catch(() => ({}));
+          if (!presignRes.ok || !presignJson.uploadUrl || !presignJson.attachment) {
+            throw new Error(
+              presignJson.error ||
+                `"${f.name}" is ${(f.size / (1024 * 1024)).toFixed(1)} MB. Please compress it under 4 MB and try again.`
+            );
+          }
+
+          try {
+            const putRes = await fetch(presignJson.uploadUrl, {
+              method: "PUT",
+              headers: {
+                "Content-Type": f.type || "application/octet-stream",
+              },
+              body: f,
+            });
+            if (!putRes.ok) {
+              throw new Error(`Upload failed (${putRes.status})`);
+            }
+            uploadedAttachments.push(presignJson.attachment);
+          } catch {
+            throw new Error(
+              `"${f.name}" is ${(f.size / (1024 * 1024)).toFixed(1)} MB and could not be uploaded directly. Please compress it under 4 MB (or split into smaller files) and try again.`
+            );
+          }
+        } else {
+          const fileForm = new FormData();
+          fileForm.append("file", f);
+          const upRes = await fetch(`/api/rfq/${token}/upload`, {
+            method: "POST",
+            body: fileForm,
+          });
+          if (upRes.status === 413) {
+            throw new Error(
+              `"${f.name}" is too large for a single upload. Please compress it under 4 MB and try again.`
+            );
+          }
+          const upJson = await upRes.json().catch(() => ({}));
+          if (!upRes.ok || !upJson.attachment) {
+            throw new Error(upJson.error || `Failed to upload "${f.name}"`);
+          }
+          uploadedAttachments.push(upJson.attachment);
+        }
       }
+
+      setSubmitProgress("Submitting quotation...");
 
       const res = await fetch(`/api/rfq/${token}`, {
         method: "POST",
-        body: formData,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lines: data.rfq.lines.map((l) => ({
+            id: l.id,
+            unitPrice: Math.max(0, parseFloat(unitPrices[l.id] || "0") || 0),
+          })),
+          currencyCode,
+          leadTime: leadTime.trim() || null,
+          deliveryFee: deliveryFee.trim() ? parseFloat(deliveryFee) || 0 : 0,
+          taxRatePercent: taxRatePercent.trim() ? parseFloat(taxRatePercent) || 0 : 0,
+          quoteValidUntil: quoteValidUntil.trim() || null,
+          supplierQuoteRef: supplierQuoteRef.trim() || null,
+          supplierNotes: supplierNotes.trim() || null,
+          keepAttachmentIds: keptAttachments.map((a) => a.id),
+          uploadedAttachments,
+        }),
       });
 
       const resJson = await res.json().catch(() => ({}));
@@ -249,11 +320,16 @@ export default function PublicRfqResponsePage() {
           : prev
       );
     } catch (err) {
+      const msg =
+        err instanceof Error ? err.message : "Failed to submit quotation";
       setSubmitError(
-        err instanceof Error ? err.message : "Failed to submit quotation"
+        msg.toLowerCase().includes("failed to fetch")
+          ? "Network error while uploading. If your file is larger than 4 MB, please compress it and try again."
+          : msg
       );
     } finally {
       setSubmitting(false);
+      setSubmitProgress(null);
     }
   }
 
@@ -879,7 +955,7 @@ export default function PublicRfqResponsePage() {
                   {submitting ? (
                     <>
                       <Loader2 className="mr-2 size-4 animate-spin" />
-                      Submitting Quotation...
+                      {submitProgress || "Submitting Quotation..."}
                     </>
                   ) : (
                     <>
