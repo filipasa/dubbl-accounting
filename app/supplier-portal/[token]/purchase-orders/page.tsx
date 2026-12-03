@@ -93,6 +93,9 @@ export default function SupplierPortalPurchaseOrdersPage() {
         <div className="space-y-3">
           {pos.map((po) => {
             const isExpanded = expandedId === po.id;
+            const totalQty = Number(
+              (po.lines.reduce((sum, l) => sum + (l.quantity || 0), 0) / 100).toFixed(2)
+            );
             return (
               <div
                 key={po.id}
@@ -133,8 +136,8 @@ export default function SupplierPortalPurchaseOrdersPage() {
                         ? ` · Expected Ready ${formatDate(po.deliveryDate)}`
                         : ""}
                       {" · "}
-                      {po.lines.length}{" "}
-                      {po.lines.length === 1 ? "item" : "items"}
+                      {totalQty}{" "}
+                      {totalQty === 1 ? "item" : "items"}
                     </p>
                   </div>
 

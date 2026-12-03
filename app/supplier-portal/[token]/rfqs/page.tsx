@@ -154,6 +154,9 @@ export default function SupplierPortalRfqsPage() {
         <div className="space-y-3">
           {filtered.map((rfq) => {
             const isExpanded = expandedId === rfq.id;
+            const totalQty = Number(
+              (rfq.lines.reduce((sum, l) => sum + (l.quantity || 0), 0) / 100).toFixed(2)
+            );
             const cfg = statusConfig[rfq.status] || {
               label: rfq.status,
               className: "border-gray-200 bg-gray-100 text-gray-700",
@@ -189,8 +192,8 @@ export default function SupplierPortalRfqsPage() {
                         ? ` · Response due ${formatDate(rfq.responseDeadline)}`
                         : ""}
                       {" · "}
-                      {rfq.lines.length}{" "}
-                      {rfq.lines.length === 1 ? "item" : "items"}
+                      {totalQty}{" "}
+                      {totalQty === 1 ? "item" : "items"}
                       {rfq.total > 0 && (
                         <>
                           {" · Quoted "}
