@@ -39,6 +39,7 @@ import { motion, MotionConfig } from "motion/react";
 interface PO {
   id: string;
   poNumber: string;
+  supplierReference?: string | null;
   issueDate: string;
   deliveryDate: string | null;
   status: string;
@@ -79,6 +80,14 @@ function buildColumns(): Column<PO>[] {
       render: (r) => (
         <div className="flex flex-col">
           <span className="font-mono text-sm">{r.poNumber}</span>
+          {r.supplierReference && (
+            <span
+              className="text-[11px] font-mono text-muted-foreground truncate max-w-[160px]"
+              title={`Supplier Ref: ${r.supplierReference}`}
+            >
+              Supplier Ref: {r.supplierReference}
+            </span>
+          )}
           {r.sourceRfq && (
             <Link
               href={`/purchases/rfqs/${r.sourceRfq.id}`}
@@ -471,7 +480,7 @@ export default function PurchaseOrdersPage() {
           <div className="relative w-full sm:max-w-xs">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-muted-foreground" />
             <Input
-              placeholder="Search orders..."
+              placeholder="Search PO #, supplier ref, supplier..."
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               className="pl-9"

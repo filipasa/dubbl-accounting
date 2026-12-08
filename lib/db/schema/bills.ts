@@ -140,6 +140,7 @@ export const purchaseOrder = pgTable("purchase_order", {
   deliveryDate: date("delivery_date"),
   status: purchaseOrderStatusEnum("status").notNull().default("draft"),
   reference: text("reference"),
+  supplierReference: text("supplier_reference"),
   notes: text("notes"),
   subtotal: integer("subtotal").notNull().default(0),
   taxTotal: integer("tax_total").notNull().default(0),

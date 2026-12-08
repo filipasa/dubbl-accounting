@@ -37,6 +37,7 @@ interface OpenPo {
   id: string;
   poNumber: string;
   reference: string | null;
+  supplierReference?: string | null;
   issueDate: string;
   deliveryDate: string | null;
   status: string;
@@ -370,6 +371,14 @@ export function ShipmentBillDrawer({
                             {po.reference && (
                               <Badge variant="outline" className="font-mono text-[11px]">
                                 Ref: {po.reference}
+                              </Badge>
+                            )}
+                            {po.supplierReference && (
+                              <Badge
+                                variant="outline"
+                                className="font-mono text-[11px] border-emerald-200 bg-emerald-50/70 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/50 dark:text-emerald-300"
+                              >
+                                Supplier Ref: {po.supplierReference}
                               </Badge>
                             )}
                             {po.deliveryDate && (

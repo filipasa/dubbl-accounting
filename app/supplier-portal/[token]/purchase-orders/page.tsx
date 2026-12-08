@@ -8,6 +8,10 @@ import {
   ChevronDown,
   ChevronUp,
   Loader2,
+  Pencil,
+  Check,
+  X,
+  Plus,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -26,6 +30,7 @@ interface SupplierPo {
   deliveryDate: string | null;
   status: string;
   reference: string | null;
+  supplierReference: string | null;
   sourceRfq?: { id: string; rfqNumber: string } | null;
   notes: string | null;
   currencyCode: string;
@@ -63,6 +68,46 @@ export default function SupplierPortalPurchaseOrdersPage() {
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [editingRefPoId, setEditingRefPoId] = useState<string | null>(null);
+  const [refDraft, setRefDraft] = useState("");
+  const [savingRef, setSavingRef] = useState(false);
+  const [refError, setRefError] = useState<string | null>(null);
+
+  async function handleSaveSupplierRef(poId: string) {
+    if (!token) return;
+    setSavingRef(true);
+    setRefError(null);
+    try {
+      const res = await fetch(
+        `/api/supplier-portal/${token}/purchase-orders/${poId}`,
+        {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            supplierReference: refDraft.trim() || null,
+          }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to save reference");
+      }
+      setPos((prev) =>
+        prev.map((p) =>
+          p.id === poId
+            ? { ...p, supplierReference: data.purchaseOrder?.supplierReference ?? null }
+            : p
+        )
+      );
+      setEditingRefPoId(null);
+    } catch (err) {
+      setRefError(
+        err instanceof Error ? err.message : "Failed to save reference"
+      );
+    } finally {
+      setSavingRef(false);
+    }
+  }
 
   useEffect(() => {
     if (!token) return;
@@ -87,6 +132,7 @@ export default function SupplierPortalPurchaseOrdersPage() {
         const hay = [
           p.poNumber,
           p.reference,
+          p.supplierReference,
           p.sourceRfq?.rfqNumber,
           p.notes,
           ...p.lines.map((l) => l.description),
@@ -228,6 +274,114 @@ export default function SupplierPortalPurchaseOrdersPage() {
                         </span>
                       )}
                     </div>
+
+                    {/* Supplier Reference (editable while PO is open) */}
+                    {(() => {
+                      const canEditRef = po.status === "sent" || po.status === "partial";
+                      const isEditing = editingRefPoId === po.id;
+                      if (isEditing) {
+                        return (
+                          <div className="pt-1 space-y-1">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <input
+                                type="text"
+                                value={refDraft}
+                                onChange={(e) => setRefDraft(e.target.value)}
+                                onKeyDown={(e) => {
+                                  if (e.key === "Enter") {
+                                    e.preventDefault();
+                                    handleSaveSupplierRef(po.id);
+                                  } else if (e.key === "Escape") {
+                                    setEditingRefPoId(null);
+                                    setRefError(null);
+                                  }
+                                }}
+                                placeholder="Enter your order / factory ref..."
+                                maxLength={120}
+                                autoFocus
+                                className="h-7 w-52 sm:w-64 rounded-md border border-gray-300 dark:border-gray-300 bg-white dark:bg-white px-2.5 text-xs text-gray-900 dark:text-gray-900 placeholder:text-gray-400 focus:outline-none focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/20"
+                              />
+                              <button
+                                type="button"
+                                disabled={savingRef}
+                                onClick={() => handleSaveSupplierRef(po.id)}
+                                className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium disabled:opacity-50"
+                              >
+                                {savingRef ? (
+                                  <Loader2 className="size-3 animate-spin" />
+                                ) : (
+                                  <Check className="size-3" />
+                                )}
+                                Save
+                              </button>
+                              <button
+                                type="button"
+                                disabled={savingRef}
+                                onClick={() => {
+                                  setEditingRefPoId(null);
+                                  setRefError(null);
+                                }}
+                                className="inline-flex items-center h-7 px-2 rounded-md border border-gray-300 bg-white hover:bg-gray-50 text-gray-600 text-xs"
+                              >
+                                <X className="size-3" />
+                              </button>
+                            </div>
+                            {refError && (
+                              <p className="text-[11px] text-red-600">{refError}</p>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      if (po.supplierReference) {
+                        return (
+                          <div className="flex items-center gap-1.5 pt-0.5">
+                            <span className="inline-flex items-center rounded-md border border-gray-200 bg-gray-50 px-2 py-0.5 text-[11px] font-medium text-gray-700">
+                              Your Ref:{" "}
+                              <span className="ml-1 font-mono text-gray-900">
+                                {po.supplierReference}
+                              </span>
+                            </span>
+                            {canEditRef && (
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingRefPoId(po.id);
+                                  setRefDraft(po.supplierReference || "");
+                                  setRefError(null);
+                                }}
+                                className="inline-flex items-center gap-1 text-[11px] text-gray-500 hover:text-emerald-700"
+                                title="Edit your reference"
+                              >
+                                <Pencil className="size-3" />
+                                Edit
+                              </button>
+                            )}
+                          </div>
+                        );
+                      }
+
+                      if (canEditRef) {
+                        return (
+                          <div className="pt-0.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingRefPoId(po.id);
+                                setRefDraft("");
+                                setRefError(null);
+                              }}
+                              className="inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:text-emerald-800"
+                            >
+                              <Plus className="size-3" />
+                              Add Your Order Ref
+                            </button>
+                          </div>
+                        );
+                      }
+
+                      return null;
+                    })()}
                     <p className="text-xs text-gray-500">
                       Issued {formatDate(po.issueDate)}
                       {po.deliveryDate

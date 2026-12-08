@@ -62,6 +62,7 @@ export async function GET(
         deliveryDate: p.deliveryDate,
         status: p.status,
         reference: p.reference,
+        supplierReference: p.supplierReference,
         sourceRfq: sourceRfqByPoId.get(p.id) ?? null,
         notes: p.notes,
         currencyCode: p.currencyCode || ctx.organization.defaultCurrency || "GBP",

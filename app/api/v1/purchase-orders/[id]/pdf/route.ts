@@ -64,11 +64,16 @@ export async function GET(
       columns: { rfqNumber: true },
     });
 
-    const pdfReference = sourceRfq?.rfqNumber
+    const baseRef = sourceRfq?.rfqNumber
       ? found.reference && !found.reference.includes(sourceRfq.rfqNumber)
         ? `${sourceRfq.rfqNumber} · ${found.reference}`
         : found.reference || sourceRfq.rfqNumber
       : found.reference;
+    const pdfReference = found.supplierReference
+      ? baseRef && !baseRef.includes(found.supplierReference)
+        ? `${baseRef} · Supplier Ref: ${found.supplierReference}`
+        : baseRef || `Supplier Ref: ${found.supplierReference}`
+      : baseRef;
 
     const taxLabel = resolveTaxLabel(found.lines, found.taxTotal);
 

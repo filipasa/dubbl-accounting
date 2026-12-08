@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Send, ShoppingCart, Pencil, Trash2, Plus, Package, PackageCheck, Download } from "lucide-react";
+import { ArrowLeft, Send, ShoppingCart, Pencil, Trash2, Plus, Package, PackageCheck, Download, Check, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,6 +39,7 @@ interface PODetail {
   deliveryDate: string | null;
   status: string;
   reference: string | null;
+  supplierReference?: string | null;
   notes: string | null;
   subtotal: number;
   total: number;
@@ -148,6 +149,7 @@ function EditPODrawer({
   const [contactId, setContactId] = useState("");
   const [issueDate, setIssueDate] = useState("");
   const [deliveryDate, setDeliveryDate] = useState("");
+  const [supplierReference, setSupplierReference] = useState("");
   const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<EditLine[]>([]);
 
@@ -156,6 +158,7 @@ function EditPODrawer({
       setContactId(po.contactId);
       setIssueDate(po.issueDate);
       setDeliveryDate(po.deliveryDate || "");
+      setSupplierReference(po.supplierReference || "");
       setNotes(po.notes || "");
       setLines(
         po.lines.map((l) => ({
@@ -203,6 +206,7 @@ function EditPODrawer({
           contactId,
           issueDate,
           deliveryDate: deliveryDate || null,
+          supplierReference: supplierReference.trim() || null,
           notes: notes || null,
           lines: lines.map((l) => ({
             description: l.description,
@@ -255,9 +259,20 @@ function EditPODrawer({
                   <DatePicker value={issueDate} onChange={setIssueDate} placeholder="Issue date" />
                 </div>
               </div>
-              <div className="space-y-2">
-                <Label>Expected Ready</Label>
-                <DatePicker value={deliveryDate} onChange={setDeliveryDate} placeholder="Expected ready date" />
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label>Expected Ready</Label>
+                  <DatePicker value={deliveryDate} onChange={setDeliveryDate} placeholder="Expected ready date" />
+                </div>
+                <div className="space-y-2">
+                  <Label>Supplier Reference</Label>
+                  <Input
+                    value={supplierReference}
+                    onChange={(e) => setSupplierReference(e.target.value)}
+                    placeholder="Supplier's order / factory ref"
+                    maxLength={120}
+                  />
+                </div>
               </div>
             </div>
 
@@ -334,6 +349,9 @@ export default function PODetailPage() {
   const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [emailHistoryKey, setEmailHistoryKey] = useState(0);
   const [orgName, setOrgName] = useState("");
+  const [editingSupplierRef, setEditingSupplierRef] = useState(false);
+  const [supplierRefDraft, setSupplierRefDraft] = useState("");
+  const [savingSupplierRef, setSavingSupplierRef] = useState(false);
   const orgId = typeof window !== "undefined" ? localStorage.getItem("activeOrgId") : null;
 
   useEntityTitle(po?.poNumber);
@@ -357,6 +375,46 @@ export default function PODetailPage() {
   function handleSendComplete() {
     loadPO();
     setEmailHistoryKey((k) => k + 1);
+  }
+
+  function startEditSupplierRef() {
+    setSupplierRefDraft(po?.supplierReference || "");
+    setEditingSupplierRef(true);
+  }
+
+  async function saveSupplierRef() {
+    if (!orgId || !po) return;
+    setSavingSupplierRef(true);
+    try {
+      const res = await fetch(`/api/v1/purchase-orders/${id}`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "x-organization-id": orgId,
+        },
+        body: JSON.stringify({
+          supplierReference: supplierRefDraft.trim() || null,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to save supplier reference");
+      }
+      setPo((prev) =>
+        prev
+          ? {
+              ...prev,
+              supplierReference: data.purchaseOrder?.supplierReference ?? (supplierRefDraft.trim() || null),
+            }
+          : prev
+      );
+      setEditingSupplierRef(false);
+      toast.success("Supplier reference saved");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to save supplier reference");
+    } finally {
+      setSavingSupplierRef(false);
+    }
   }
 
   async function handleDownloadPdf() {
@@ -556,9 +614,77 @@ export default function PODetailPage() {
         <div className="h-px bg-gradient-to-r from-blue-500/20 via-border to-transparent" />
 
         {/* Info */}
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm text-muted-foreground">
           <span>Issued {formatDate(po.issueDate)}</span>
           {po.deliveryDate && <span> · Expected Ready {formatDate(po.deliveryDate)}</span>}
+          {po.status !== "void" && (
+            <div className="flex items-center gap-1.5">
+              <span>·</span>
+              {editingSupplierRef ? (
+                <div className="flex items-center gap-1.5">
+                  <Input
+                    value={supplierRefDraft}
+                    onChange={(e) => setSupplierRefDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        saveSupplierRef();
+                      } else if (e.key === "Escape") {
+                        setEditingSupplierRef(false);
+                      }
+                    }}
+                    placeholder="Supplier's order ref"
+                    maxLength={120}
+                    className="h-7 w-48 text-xs font-mono"
+                    autoFocus
+                    disabled={savingSupplierRef}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    className="h-7 px-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    onClick={saveSupplierRef}
+                    disabled={savingSupplierRef}
+                    title="Save supplier reference"
+                  >
+                    <Check className="size-3.5" />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    className="h-7 px-2"
+                    onClick={() => setEditingSupplierRef(false)}
+                    disabled={savingSupplierRef}
+                    title="Cancel"
+                  >
+                    <X className="size-3.5" />
+                  </Button>
+                </div>
+              ) : po.supplierReference ? (
+                <span className="inline-flex items-center gap-1.5">
+                  <span>Supplier Ref:</span>
+                  <span className="font-mono font-medium text-foreground">{po.supplierReference}</span>
+                  <button
+                    type="button"
+                    onClick={startEditSupplierRef}
+                    className="text-muted-foreground hover:text-foreground transition-colors"
+                    title="Edit supplier reference"
+                  >
+                    <Pencil className="size-3" />
+                  </button>
+                </span>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startEditSupplierRef}
+                  className="text-xs text-emerald-700 hover:text-emerald-800 hover:underline dark:text-emerald-400 dark:hover:text-emerald-300"
+                >
+                  + Add Supplier Ref
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {po.notes && (

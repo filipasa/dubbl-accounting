@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { purchaseOrder, purchaseOrderLine, requestForQuotation } from "@/lib/db/schema";
-import { eq, and, desc, sql, inArray } from "drizzle-orm";
+import { purchaseOrder, purchaseOrderLine, requestForQuotation, contact } from "@/lib/db/schema";
+import { eq, and, desc, sql, inArray, or, ilike } from "drizzle-orm";
 import { getAuthContext } from "@/lib/api/auth-context";
 import { requireRole } from "@/lib/api/require-role";
 import { handleError } from "@/lib/api/response";
@@ -28,6 +28,7 @@ const createSchema = z.object({
   issueDate: z.string().min(1),
   deliveryDate: z.string().nullable().optional(),
   reference: z.string().nullable().optional(),
+  supplierReference: z.string().max(120).nullable().optional(),
   notes: z.string().nullable().optional(),
   currencyCode: currencyCodeSchema.default("USD"),
   lines: z.array(lineSchema).min(1),
@@ -39,6 +40,7 @@ export async function GET(request: Request) {
     const url = new URL(request.url);
     const { page, limit, offset } = parsePagination(url);
     const status = url.searchParams.get("status");
+    const search = url.searchParams.get("search")?.trim();
 
     const conditions = [
       eq(purchaseOrder.organizationId, ctx.organizationId),
@@ -47,6 +49,29 @@ export async function GET(request: Request) {
 
     if (status) {
       conditions.push(eq(purchaseOrder.status, status as typeof purchaseOrder.status.enumValues[number]));
+    }
+
+    if (search) {
+      const pattern = `%${search}%`;
+      const matchingContacts = await db
+        .select({ id: contact.id })
+        .from(contact)
+        .where(
+          and(
+            eq(contact.organizationId, ctx.organizationId),
+            ilike(contact.name, pattern)
+          )
+        );
+      const contactIds = matchingContacts.map((c) => c.id);
+      const searchConds = [
+        ilike(purchaseOrder.poNumber, pattern),
+        ilike(purchaseOrder.reference, pattern),
+        ilike(purchaseOrder.supplierReference, pattern),
+      ];
+      if (contactIds.length > 0) {
+        searchConds.push(inArray(purchaseOrder.contactId, contactIds));
+      }
+      conditions.push(or(...searchConds)!);
     }
 
     const purchaseOrders = await db.query.purchaseOrder.findMany({
@@ -141,6 +166,7 @@ export async function POST(request: Request) {
         issueDate: parsed.issueDate,
         deliveryDate: parsed.deliveryDate || null,
         reference: parsed.reference || null,
+        supplierReference: parsed.supplierReference?.trim() || null,
         notes: parsed.notes || null,
         subtotal,
         taxTotal,

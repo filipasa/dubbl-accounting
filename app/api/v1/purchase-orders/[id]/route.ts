@@ -23,6 +23,7 @@ const updateSchema = z.object({
   issueDate: z.string().min(1).optional(),
   deliveryDate: z.string().nullable().optional(),
   reference: z.string().nullable().optional(),
+  supplierReference: z.string().nullable().optional(),
   notes: z.string().nullable().optional(),
   lines: z.array(lineSchema).min(1).optional(),
 });
@@ -89,15 +90,25 @@ export async function PATCH(
     });
 
     if (!existing) return notFound("Purchase order");
-    if (existing.status !== "draft") {
+
+    const body = await request.json();
+    const parsed = updateSchema.parse(body);
+
+    const isSupplierRefOnly =
+      parsed.supplierReference !== undefined &&
+      parsed.contactId === undefined &&
+      parsed.issueDate === undefined &&
+      parsed.deliveryDate === undefined &&
+      parsed.reference === undefined &&
+      parsed.notes === undefined &&
+      parsed.lines === undefined;
+
+    if (existing.status !== "draft" && !isSupplierRefOnly) {
       return NextResponse.json(
         { error: "Only draft purchase orders can be edited" },
         { status: 400 }
       );
     }
-
-    const body = await request.json();
-    const parsed = updateSchema.parse(body);
 
     // If lines are provided, replace them all
     if (parsed.lines) {
@@ -131,6 +142,7 @@ export async function PATCH(
           issueDate: parsed.issueDate || existing.issueDate,
           deliveryDate: parsed.deliveryDate !== undefined ? parsed.deliveryDate : existing.deliveryDate,
           reference: parsed.reference !== undefined ? parsed.reference : existing.reference,
+          supplierReference: parsed.supplierReference !== undefined ? parsed.supplierReference : existing.supplierReference,
           notes: parsed.notes !== undefined ? parsed.notes : existing.notes,
           subtotal,
           taxTotal: 0,
@@ -153,6 +165,7 @@ export async function PATCH(
         ...(parsed.issueDate && { issueDate: parsed.issueDate }),
         ...(parsed.deliveryDate !== undefined && { deliveryDate: parsed.deliveryDate }),
         ...(parsed.reference !== undefined && { reference: parsed.reference }),
+        ...(parsed.supplierReference !== undefined && { supplierReference: parsed.supplierReference }),
         ...(parsed.notes !== undefined && { notes: parsed.notes }),
         updatedAt: new Date(),
       })

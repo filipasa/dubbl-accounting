@@ -66,6 +66,7 @@ export async function GET(request: Request) {
           id: po.id,
           poNumber: po.poNumber,
           reference: po.reference,
+          supplierReference: po.supplierReference,
           issueDate: po.issueDate,
           deliveryDate: po.deliveryDate,
           status: po.status,
