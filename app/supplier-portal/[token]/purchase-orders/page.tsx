@@ -56,6 +56,20 @@ const poStatusClass: Record<string, string> = {
   void: "border-red-200 bg-red-50 text-red-700",
 };
 
+function getDisplayPoReference(
+  reference: string | null,
+  rfqNumber?: string | null
+): string | null {
+  const trimmed = reference?.trim();
+  if (!trimmed) return null;
+  if (!rfqNumber) return trimmed;
+  const escaped = rfqNumber.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const stripped = trimmed
+    .replace(new RegExp(`^${escaped}(?:\\s*[·\\-:/|]\\s*|$)`, "i"), "")
+    .trim();
+  return stripped || null;
+}
+
 export default function SupplierPortalPurchaseOrdersPage() {
   const { token } = useParams<{ token: string }>();
   const [pos, setPos] = useState<SupplierPo[]>([]);
@@ -240,6 +254,10 @@ export default function SupplierPortalPurchaseOrdersPage() {
             const totalQty = Number(
               (po.lines.reduce((sum, l) => sum + (l.quantity || 0), 0) / 100).toFixed(2)
             );
+            const displayRef = getDisplayPoReference(
+              po.reference,
+              po.sourceRfq?.rfqNumber
+            );
             return (
               <div
                 key={po.id}
@@ -268,9 +286,9 @@ export default function SupplierPortalPurchaseOrdersPage() {
                           From {po.sourceRfq.rfqNumber}
                         </Badge>
                       )}
-                      {po.reference && (
+                      {displayRef && (
                         <span className="text-xs text-gray-500">
-                          Ref: {po.reference}
+                          Ref: {displayRef}
                         </span>
                       )}
                     </div>
