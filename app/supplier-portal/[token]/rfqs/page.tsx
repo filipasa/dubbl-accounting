@@ -389,6 +389,7 @@ export default function SupplierPortalRfqsPage() {
                       rfq.deliveryFee > 0 ||
                       rfq.supplierQuoteRef ||
                       rfq.attachmentName ||
+                      (rfq.attachments && rfq.attachments.length > 0) ||
                       rfq.supplierNotes) && (
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs bg-white rounded-lg border border-gray-200 p-3.5">
                         {rfq.leadTime && (
@@ -420,18 +421,22 @@ export default function SupplierPortalRfqsPage() {
                             <span className="text-gray-500 block">
                               {rfq.attachments && rfq.attachments.length > 1 ? "Attachments" : "Attachment"}
                             </span>
-                            <div className="space-y-0.5">
+                            <div className="space-y-1 mt-0.5">
                               {(rfq.attachments && rfq.attachments.length > 0
                                 ? rfq.attachments
                                 : [{ id: "legacy-0", name: rfq.attachmentName || "" }]
                               ).map((att) => (
-                                <span
+                                <a
                                   key={att.id}
-                                  className="font-medium text-gray-900 flex items-center gap-1 truncate max-w-full"
+                                  href={`/api/supplier-portal/${token}/rfqs/${rfq.id}/attachment?fileId=${encodeURIComponent(att.id)}`}
+                                  download={att.name}
+                                  title={`Download ${att.name}`}
+                                  className="font-medium text-emerald-700 hover:text-emerald-800 hover:underline flex items-center gap-1 truncate max-w-full"
                                 >
                                   <Paperclip className="size-3 shrink-0" />
                                   <span className="truncate">{att.name}</span>
-                                </span>
+                                  <Download className="size-3 shrink-0 opacity-70" />
+                                </a>
                               ))}
                             </div>
                           </div>
