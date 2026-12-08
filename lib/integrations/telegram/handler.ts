@@ -33,6 +33,19 @@ import {
   sanitizePortalUrls,
 } from "@/lib/integrations/whatsapp/executor";
 import {
+  listRfqsAction,
+  getRfqDetailsAction,
+  createRfqAction,
+  editRfqAction,
+  reopenRfqAction,
+  sendRfqEmailAction,
+  convertRfqToPoAction,
+  listPurchaseOrdersAction,
+  getPurchaseOrderDetailsAction,
+  createPurchaseOrderAction,
+  sendPurchaseOrderEmailAction,
+} from "@/lib/integrations/purchases-bot-executor";
+import {
   resolveBotUserContext,
   linkConversationWithCode,
   unlinkConversation,
@@ -752,6 +765,388 @@ const TOOL_DEFINITIONS = [
       },
     },
   },
+  {
+    name: "list_rfqs",
+    description:
+      "List/retrieve Requests for Quotation (RFQs) sent to suppliers. Can optionally filter by status (draft, sent, received, converted, cancelled), supplierName, or search query.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        status: {
+          type: "STRING",
+          description: "Optional status filter: draft, sent, received, converted, cancelled",
+        },
+        supplierName: {
+          type: "STRING",
+          description: "Optional supplier name to filter by (e.g. 'VIP MASTER LLC')",
+        },
+        search: {
+          type: "STRING",
+          description: "Optional search string matching RFQ number, reference, or supplier name",
+        },
+        limit: {
+          type: "NUMBER",
+          description: "Maximum number of RFQs to return (default: 10)",
+        },
+      },
+    },
+  },
+  {
+    name: "get_rfq",
+    description:
+      "Retrieve full details of a specific Request for Quotation (RFQ) including line items, supplier quote prices, lead time, notes, attachments, converted PO number, and links.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        rfqNumber: {
+          type: "STRING",
+          description: "RFQ number or ID (e.g. 'RFQ-00004' or '4')",
+        },
+      },
+      required: ["rfqNumber"],
+    },
+  },
+  {
+    name: "create_rfq",
+    description:
+      "Create a new Request for Quotation (RFQ) for a supplier in Fixbooks. Unlike sales quotes/invoices, RFQs do NOT require unit prices (unitPrice defaults to 0 so the supplier fills in pricing). Set sendEmail=true if the user also asks to email/send it to the supplier right away.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        supplierName: {
+          type: "STRING",
+          description: "Name of the supplier or vendor (e.g. 'VIP MASTER LLC')",
+        },
+        supplierEmail: {
+          type: "STRING",
+          description: "Supplier email address if provided",
+        },
+        lines: {
+          type: "ARRAY",
+          description:
+            "Items requested from the supplier. Put the item name in description, and specs/dimensions/finish in shortDescription.",
+          items: {
+            type: "OBJECT",
+            properties: {
+              description: {
+                type: "STRING",
+                description: "Item/product name ONLY",
+              },
+              shortDescription: {
+                type: "STRING",
+                description: "Optional specifications, dimensions, finish, or notes for this line",
+              },
+              quantity: {
+                type: "NUMBER",
+                description: "Quantity requested (default: 1)",
+              },
+              unitPrice: {
+                type: "NUMBER",
+                description: "Optional estimated unit price (defaults to 0 for RFQs)",
+              },
+            },
+            required: ["description"],
+          },
+        },
+        issueDate: {
+          type: "STRING",
+          description: "Issue date (DD/MM/YYYY or YYYY-MM-DD). Defaults to today.",
+        },
+        responseDeadline: {
+          type: "STRING",
+          description: "Optional response deadline date (DD/MM/YYYY or YYYY-MM-DD)",
+        },
+        reference: {
+          type: "STRING",
+          description: "Optional internal or project reference",
+        },
+        notes: {
+          type: "STRING",
+          description: "Optional notes or instructions for the supplier",
+        },
+        currencyCode: {
+          type: "STRING",
+          description: "Currency code (defaults to organization currency, e.g. GBP)",
+        },
+        sendEmail: {
+          type: "BOOLEAN",
+          description: "Set to true if the user also wants to immediately email the RFQ to the supplier",
+        },
+        personalMessage: {
+          type: "STRING",
+          description: "Optional personal message to include in the email when sendEmail is true",
+        },
+      },
+      required: ["supplierName", "lines"],
+    },
+  },
+  {
+    name: "edit_rfq",
+    description:
+      "Edit an existing Request for Quotation (RFQ) that has not been converted or cancelled. Can update supplier, dates, reference, notes, or replace the line items.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        rfqNumber: {
+          type: "STRING",
+          description: "RFQ number or ID to edit (e.g. 'RFQ-00004')",
+        },
+        supplierName: {
+          type: "STRING",
+          description: "Optional new supplier name",
+        },
+        issueDate: {
+          type: "STRING",
+          description: "Optional new issue date",
+        },
+        responseDeadline: {
+          type: "STRING",
+          description: "Optional new response deadline date",
+        },
+        reference: {
+          type: "STRING",
+          description: "Optional updated reference",
+        },
+        notes: {
+          type: "STRING",
+          description: "Optional updated notes",
+        },
+        lines: {
+          type: "ARRAY",
+          description: "Optional updated full array of line items replacing existing lines",
+          items: {
+            type: "OBJECT",
+            properties: {
+              description: { type: "STRING", description: "Item name" },
+              shortDescription: { type: "STRING", description: "Specs / dimensions" },
+              quantity: { type: "NUMBER", description: "Quantity" },
+              unitPrice: { type: "NUMBER", description: "Unit price (optional, defaults to 0)" },
+            },
+            required: ["description"],
+          },
+        },
+      },
+      required: ["rfqNumber"],
+    },
+  },
+  {
+    name: "reopen_rfq",
+    description:
+      "Reopen a 'received' RFQ for supplier revision, changing its status back to 'sent' so the supplier can update their quotation. Optionally emails the supplier if notifySupplier is true.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        rfqNumber: {
+          type: "STRING",
+          description: "RFQ number to reopen (e.g. 'RFQ-00004')",
+        },
+        notifySupplier: {
+          type: "BOOLEAN",
+          description: "Set true to also email the supplier letting them know the RFQ is reopened for revision",
+        },
+        recipientEmail: {
+          type: "STRING",
+          description: "Optional override supplier email address when notifySupplier is true",
+        },
+        personalMessage: {
+          type: "STRING",
+          description: "Optional revision request message to include in the email",
+        },
+      },
+      required: ["rfqNumber"],
+    },
+  },
+  {
+    name: "send_rfq_email",
+    description:
+      "Email an RFQ (with RFQ PDF attached and online 'Submit Quotation' link) to the supplier. Automatically marks a draft RFQ as 'sent'.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        rfqNumber: {
+          type: "STRING",
+          description: "RFQ number to send (e.g. 'RFQ-00004')",
+        },
+        recipientEmail: {
+          type: "STRING",
+          description: "Optional recipient email. Defaults to the supplier's email on file.",
+        },
+        subject: {
+          type: "STRING",
+          description: "Optional custom email subject",
+        },
+        personalMessage: {
+          type: "STRING",
+          description: "Optional personal message to include in the email",
+        },
+      },
+      required: ["rfqNumber"],
+    },
+  },
+  {
+    name: "convert_rfq_to_po",
+    description:
+      "Convert an RFQ into a Purchase Order (PO), carrying over line items, supplier pricing, delivery fee, lead time (to compute Expected Ready date), and notes. Set sendEmail=true if the user also wants the new PO emailed to the supplier immediately.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        rfqNumber: {
+          type: "STRING",
+          description: "RFQ number to convert (e.g. 'RFQ-00004')",
+        },
+        sendEmail: {
+          type: "BOOLEAN",
+          description: "Set true to immediately email the newly created PO to the supplier",
+        },
+        recipientEmail: {
+          type: "STRING",
+          description: "Optional override email when sendEmail is true",
+        },
+        personalMessage: {
+          type: "STRING",
+          description: "Optional message to include in the PO email when sendEmail is true",
+        },
+      },
+      required: ["rfqNumber"],
+    },
+  },
+  {
+    name: "list_purchase_orders",
+    description:
+      "List/retrieve Purchase Orders (POs). Can optionally filter by status (draft, sent, partial, received, closed, void), supplierName, or search query (PO #, supplier ref, internal ref, supplier name).",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        status: {
+          type: "STRING",
+          description: "Optional status filter: draft, sent, partial, received, closed, void",
+        },
+        supplierName: {
+          type: "STRING",
+          description: "Optional supplier name to filter by",
+        },
+        search: {
+          type: "STRING",
+          description: "Optional search string matching PO number, supplier reference, reference, or supplier name",
+        },
+        limit: {
+          type: "NUMBER",
+          description: "Maximum number of POs to return (default: 10)",
+        },
+      },
+    },
+  },
+  {
+    name: "get_purchase_order",
+    description:
+      "Retrieve full details of a specific Purchase Order (PO) including line items, ordered/received/billed quantities, supplier reference, source RFQ, expected ready date, total, and link.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        poNumber: {
+          type: "STRING",
+          description: "PO number, supplier reference, or ID (e.g. 'PO-00007' or '7')",
+        },
+      },
+      required: ["poNumber"],
+    },
+  },
+  {
+    name: "create_purchase_order",
+    description:
+      "Create a new Purchase Order (PO) for a supplier in Fixbooks. Set sendEmail=true if the user also wants to email the PO PDF to the supplier immediately.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        supplierName: {
+          type: "STRING",
+          description: "Name of the supplier (e.g. 'VIP MASTER LLC')",
+        },
+        supplierEmail: {
+          type: "STRING",
+          description: "Supplier email address if provided",
+        },
+        lines: {
+          type: "ARRAY",
+          description: "Line items to order from the supplier",
+          items: {
+            type: "OBJECT",
+            properties: {
+              description: { type: "STRING", description: "Product/service name" },
+              shortDescription: { type: "STRING", description: "Optional dimensions/specs" },
+              quantity: { type: "NUMBER", description: "Quantity (default: 1)" },
+              unitPrice: { type: "NUMBER", description: "Unit price in major currency units (e.g. 250 for £250)" },
+            },
+            required: ["description", "unitPrice"],
+          },
+        },
+        issueDate: {
+          type: "STRING",
+          description: "Order date (DD/MM/YYYY or YYYY-MM-DD). Defaults to today.",
+        },
+        deliveryDate: {
+          type: "STRING",
+          description: "Optional Expected Ready / delivery date (DD/MM/YYYY or YYYY-MM-DD)",
+        },
+        reference: {
+          type: "STRING",
+          description: "Optional internal/project reference",
+        },
+        supplierReference: {
+          type: "STRING",
+          description: "Optional supplier's own order/factory reference",
+        },
+        notes: {
+          type: "STRING",
+          description: "Optional notes for the order",
+        },
+        taxRatePercent: {
+          type: "NUMBER",
+          description: "Optional VAT/tax percentage (e.g. 20 for 20%, 0 for zero-rated)",
+        },
+        currencyCode: {
+          type: "STRING",
+          description: "Currency code (defaults to organization currency, e.g. GBP)",
+        },
+        sendEmail: {
+          type: "BOOLEAN",
+          description: "Set true to immediately email the new PO PDF to the supplier",
+        },
+        personalMessage: {
+          type: "STRING",
+          description: "Optional personal message to include when sendEmail is true",
+        },
+      },
+      required: ["supplierName", "lines"],
+    },
+  },
+  {
+    name: "send_po_email",
+    description:
+      "Email a Purchase Order (with branded Purchase Order PDF attached) to the supplier. Automatically marks a draft PO as 'sent'.",
+    parameters: {
+      type: "OBJECT",
+      properties: {
+        poNumber: {
+          type: "STRING",
+          description: "PO number to send (e.g. 'PO-00007')",
+        },
+        recipientEmail: {
+          type: "STRING",
+          description: "Optional recipient email. Defaults to the supplier's email on file.",
+        },
+        subject: {
+          type: "STRING",
+          description: "Optional custom email subject",
+        },
+        personalMessage: {
+          type: "STRING",
+          description: "Optional personal message to include in the email",
+        },
+      },
+      required: ["poNumber"],
+    },
+  },
 ];
 
 async function executeTool(ctx: AuthContext, name: string, args: Record<string, any> = {}) {
@@ -848,6 +1243,45 @@ async function executeTool(ctx: AuthContext, name: string, args: Record<string, 
       const res = await getReconciliationReportAction(ctx, args as any);
       return res.formattedMessage || res;
     }
+    case "list_rfqs":
+      return await listRfqsAction(ctx, args as any);
+    case "get_rfq":
+      return await getRfqDetailsAction(ctx, args.rfqNumber || args.id || "");
+    case "create_rfq":
+      return await createRfqAction(ctx, {
+        supplierName: args.supplierName || args.vendorName || "",
+        ...args,
+        lines: args.lines,
+      } as any);
+    case "edit_rfq":
+    case "update_rfq":
+      return await editRfqAction(ctx, args as any);
+    case "reopen_rfq":
+      return await reopenRfqAction(ctx, args as any);
+    case "send_rfq_email":
+      return await sendRfqEmailAction(ctx, args as any);
+    case "convert_rfq_to_po":
+    case "convert_rfq":
+      return await convertRfqToPoAction(ctx, args as any);
+    case "list_purchase_orders":
+    case "list_pos":
+      return await listPurchaseOrdersAction(ctx, args as any);
+    case "get_purchase_order":
+    case "get_po":
+      return await getPurchaseOrderDetailsAction(
+        ctx,
+        args.poNumber || args.id || ""
+      );
+    case "create_purchase_order":
+    case "create_po":
+      return await createPurchaseOrderAction(ctx, {
+        supplierName: args.supplierName || args.vendorName || "",
+        ...args,
+        lines: args.lines,
+      } as any);
+    case "send_po_email":
+    case "send_purchase_order_email":
+      return await sendPurchaseOrderEmailAction(ctx, args as any);
     default:
       return await executeMcpTool(ctx, name, args);
   }
@@ -885,6 +1319,14 @@ export async function handleTelegramCommand(ctx: AuthContext, text: string): Pro
         `  <i>Example:</i> <code>/sendinvoice INV-00017 client@example.com</code>\n` +
         `• <b>/sendquote &lt;Quote #&gt; [email]</b> — Email quote PDF to customer\n` +
         `  <i>Example:</i> <code>/sendquote QTE-00007 client@example.com</code>\n` +
+        `• <b>/rfqs</b> — List recent Requests for Quotation (RFQs)\n` +
+        `• <b>/rfq &lt;RFQ #&gt;</b> — View full details of an RFQ\n` +
+        `• <b>/sendrfq &lt;RFQ #&gt; [email]</b> — Email RFQ PDF & quote link to supplier\n` +
+        `• <b>/reopenrfq &lt;RFQ #&gt;</b> — Reopen a received RFQ for supplier revision\n` +
+        `• <b>/convertrfq &lt;RFQ #&gt;</b> — Convert an RFQ into a Purchase Order\n` +
+        `• <b>/pos</b> — List recent Purchase Orders (POs)\n` +
+        `• <b>/po &lt;PO #&gt;</b> — View full details of a Purchase Order\n` +
+        `• <b>/sendpo &lt;PO #&gt; [email]</b> — Email Purchase Order PDF to supplier\n` +
         `• <b>/reconcile</b> — View unreconciled bank transactions & match suggestions\n` +
         `• <b>/reconcile &lt;tx_id&gt; &lt;INV-# / BILL-# / Account&gt;</b> — Reconcile transaction\n` +
         `  <i>Example:</i> <code>/reconcile 6ab9e4fc INV-00017</code> or <code>/reconcile 93ce783a 5000</code>\n` +
@@ -900,6 +1342,11 @@ export async function handleTelegramCommand(ctx: AuthContext, text: string): Pro
         `• "Edit quote QTE-00007: change price to £450"\n` +
         `• "Send invoice INV-00017 to customer email"\n` +
         `• "Send quote QTE-00007 to customer email"\n` +
+        `• "Create an RFQ for VIP MASTER LLC for 2 oak doors 1981x762 and send it"\n` +
+        `• "Edit RFQ-00004: change quantity to 3 doors"\n` +
+        `• "Reopen RFQ-00004 for revision"\n` +
+        `• "Convert RFQ-00004 into a PO and email it to the supplier"\n` +
+        `• "Show my open POs" or "Show details for PO-00007"\n` +
         `• "Show unreconciled bank transactions"\n` +
         `• "Reconcile transaction 6ab9e4fc with invoice INV-00017"\n` +
         `• "Categorize transaction 93ce783a as Cost of Goods Sold"\n` +
@@ -1304,6 +1751,162 @@ export async function handleTelegramCommand(ctx: AuthContext, text: string): Pro
       );
     }
 
+    case "/rfqs": {
+      const res = await listRfqsAction(ctx, { limit: 10 });
+      if (!res.rfqs.length) {
+        return "📋 No RFQs found yet.";
+      }
+      const lines = res.rfqs.map((r) => {
+        const amountStr = r.totalFormatted ? ` — ${r.totalFormatted}` : "";
+        const poStr = r.convertedPoNumber ? ` → ${r.convertedPoNumber}` : "";
+        return `• <b>${r.rfqNumber}</b> [${r.status.toUpperCase()}${poStr}] — ${r.supplierName}${amountStr}`;
+      });
+      return `📋 <b>Recent RFQs</b>\n\n${lines.join("\n")}\n\n💡 <i>Use <code>/rfq RFQ-00004</code> for full details.</i>`;
+    }
+
+    case "/rfq": {
+      if (!argsString) {
+        return `📋 <b>Usage:</b> <code>/rfq &lt;RFQ #&gt;</code>\n<i>Example:</i> <code>/rfq RFQ-00004</code>`;
+      }
+      const res = await getRfqDetailsAction(ctx, argsString);
+      if ("error" in res) {
+        return `⚠️ ${res.error}`;
+      }
+      const itemLines = res.lines
+        .map(
+          (l) =>
+            `  • ${l.quantity}x ${l.description}${l.shortDescription ? ` (${l.shortDescription})` : ""}${l.unitPriceFormatted ? ` @ ${l.unitPriceFormatted}` : ""}`
+        )
+        .join("\n");
+      return (
+        `📋 <b>${res.rfqNumber}</b> [${res.status.toUpperCase()}]\n\n` +
+        `• <b>Supplier:</b> ${res.supplierName}\n` +
+        `• <b>Issued:</b> ${res.issueDate}\n` +
+        (res.responseDeadline ? `• <b>Deadline:</b> ${res.responseDeadline}\n` : "") +
+        (res.leadTime ? `• <b>Lead Time:</b> ${res.leadTime}\n` : "") +
+        `• <b>Total:</b> ${res.totalFormatted}\n` +
+        (res.convertedPoNumber ? `• <b>Converted PO:</b> ${res.convertedPoNumber}\n` : "") +
+        `\n<b>Items:</b>\n${itemLines}\n\n` +
+        `🔗 View in Fixbooks: ${res.viewUrl}`
+      );
+    }
+
+    case "/sendrfq": {
+      if (!argsString) {
+        return `✉️ <b>Usage:</b> <code>/sendrfq &lt;RFQ #&gt; [email]</code>\n<i>Example:</i> <code>/sendrfq RFQ-00004 supplier@example.com</code>`;
+      }
+      const [rfqNumber, recipientEmail] = argsString.split(/\s+/);
+      const res = await sendRfqEmailAction(ctx, { rfqNumber, recipientEmail });
+      if ("error" in res) {
+        return `⚠️ ${res.error}`;
+      }
+      return (
+        `✉️ <b>RFQ Sent to Supplier!</b>\n\n` +
+        `• <b>RFQ #:</b> ${res.rfqNumber}\n` +
+        `• <b>Supplier:</b> ${res.supplierName}\n` +
+        `• <b>Sent To:</b> <code>${res.recipientEmail}</code>\n` +
+        `• <b>Status:</b> ${res.status.toUpperCase()}\n` +
+        `🔗 Quote Link: ${res.supplierSubmitUrl}`
+      );
+    }
+
+    case "/reopenrfq": {
+      if (!argsString) {
+        return `🔄 <b>Usage:</b> <code>/reopenrfq &lt;RFQ #&gt;</code>\n<i>Example:</i> <code>/reopenrfq RFQ-00004</code>`;
+      }
+      const res = await reopenRfqAction(ctx, { rfqNumber: argsString.split(/\s+/)[0] });
+      if ("error" in res) {
+        return `⚠️ ${res.error}`;
+      }
+      return (
+        `🔄 <b>RFQ Reopened for Revision!</b>\n\n` +
+        `• <b>RFQ #:</b> ${res.rfqNumber}\n` +
+        `• <b>Supplier:</b> ${res.supplierName}\n` +
+        `• <b>Status:</b> ${res.status.toUpperCase()}\n` +
+        `🔗 Supplier Quote Link: ${res.supplierSubmitUrl}`
+      );
+    }
+
+    case "/convertrfq": {
+      if (!argsString) {
+        return `📦 <b>Usage:</b> <code>/convertrfq &lt;RFQ #&gt;</code>\n<i>Example:</i> <code>/convertrfq RFQ-00004</code>`;
+      }
+      const res = await convertRfqToPoAction(ctx, { rfqNumber: argsString.split(/\s+/)[0] });
+      if ("error" in res) {
+        return `⚠️ ${res.error}`;
+      }
+      return (
+        `📦 <b>RFQ Converted to Purchase Order!</b>\n\n` +
+        `• <b>RFQ #:</b> ${res.rfqNumber}\n` +
+        `• <b>New PO #:</b> ${res.poNumber}\n` +
+        `• <b>Supplier:</b> ${res.supplierName}\n` +
+        (res.expectedReadyDate ? `• <b>Expected Ready:</b> ${res.expectedReadyDate}\n` : "") +
+        `• <b>Total:</b> ${res.totalFormatted}\n` +
+        `• <b>Status:</b> ${res.status.toUpperCase()}\n\n` +
+        `🔗 View in Fixbooks: ${res.viewUrl}\n` +
+        `💡 <i>Send it to the supplier with <code>/sendpo ${res.poNumber}</code></i>`
+      );
+    }
+
+    case "/pos": {
+      const res = await listPurchaseOrdersAction(ctx, { limit: 10 });
+      if (!res.purchaseOrders.length) {
+        return "📦 No Purchase Orders found yet.";
+      }
+      const lines = res.purchaseOrders.map((p) => {
+        const refStr = p.supplierReference ? ` (Supplier Ref: ${p.supplierReference})` : "";
+        return `• <b>${p.poNumber}</b> [${p.status.toUpperCase()}] — ${p.supplierName} — <b>${p.totalFormatted}</b>${refStr}`;
+      });
+      return `📦 <b>Recent Purchase Orders</b>\n\n${lines.join("\n")}\n\n💡 <i>Use <code>/po PO-00007</code> for full details.</i>`;
+    }
+
+    case "/po": {
+      if (!argsString) {
+        return `📦 <b>Usage:</b> <code>/po &lt;PO #&gt;</code>\n<i>Example:</i> <code>/po PO-00007</code>`;
+      }
+      const res = await getPurchaseOrderDetailsAction(ctx, argsString);
+      if ("error" in res) {
+        return `⚠️ ${res.error}`;
+      }
+      const itemLines = res.lines
+        .map(
+          (l) =>
+            `  • ${l.quantityOrdered}x ${l.description} @ ${l.unitPriceFormatted} = <b>${l.amountFormatted}</b>`
+        )
+        .join("\n");
+      return (
+        `📦 <b>${res.poNumber}</b> [${res.status.toUpperCase()}]\n\n` +
+        `• <b>Supplier:</b> ${res.supplierName}\n` +
+        `• <b>Issued:</b> ${res.issueDate}\n` +
+        (res.expectedReadyDate ? `• <b>Expected Ready:</b> ${res.expectedReadyDate}\n` : "") +
+        (res.sourceRfqNumber ? `• <b>From RFQ:</b> ${res.sourceRfqNumber}\n` : "") +
+        (res.supplierReference ? `• <b>Supplier Ref:</b> ${res.supplierReference}\n` : "") +
+        `• <b>Total:</b> <b>${res.totalFormatted}</b>\n\n` +
+        `<b>Items:</b>\n${itemLines}\n\n` +
+        `🔗 View in Fixbooks: ${res.viewUrl}`
+      );
+    }
+
+    case "/sendpo": {
+      if (!argsString) {
+        return `✉️ <b>Usage:</b> <code>/sendpo &lt;PO #&gt; [email]</code>\n<i>Example:</i> <code>/sendpo PO-00007 supplier@example.com</code>`;
+      }
+      const [poNumber, recipientEmail] = argsString.split(/\s+/);
+      const res = await sendPurchaseOrderEmailAction(ctx, { poNumber, recipientEmail });
+      if ("error" in res) {
+        return `⚠️ ${res.error}`;
+      }
+      return (
+        `✉️ <b>Purchase Order Sent to Supplier!</b>\n\n` +
+        `• <b>PO #:</b> ${res.poNumber}\n` +
+        `• <b>Supplier:</b> ${res.supplierName}\n` +
+        `• <b>Sent To:</b> <code>${res.recipientEmail}</code>\n` +
+        `• <b>Total:</b> ${res.total}\n` +
+        `• <b>Status:</b> ${res.status.toUpperCase()}\n\n` +
+        `📄 <i>Purchase Order PDF has been emailed successfully.</i>`
+      );
+    }
+
     case "/whoami": {
       const info = await getLinkedUserInfo("telegram", parts[1] || "");
       if (info) {
@@ -1490,6 +2093,19 @@ CRITICAL INSTRUCTIONS:
    - In your confirmation response to the user:
      * ALWAYS check the \`products\` list in the tool execution result.
      * Inform the user whether each product was matched from an existing inventory catalog item or created as a new inventory item, mentioning its item code (e.g. "📦 <i>Matched existing catalog product: Pocket Door Kit (PRD-0001)</i>" or "📦 <i>Added to inventory items: Oak Door (PRD-0005)</i>").
+
+15. SUPPLIER RFQs & PURCHASE ORDERS (POs):
+   - You can manage the full supplier purchasing workflow:
+     * **Create RFQ** (\`create_rfq\`): Unlike sales quotes/invoices, RFQs ask a supplier for pricing, so unit prices are NOT required (default to 0). If the user also asks to send/email the RFQ to the supplier, pass \`sendEmail: true\`.
+     * **Retrieve / List RFQs** (\`list_rfqs\`, \`get_rfq\`): Show RFQ number, supplier, status, quoted total, lead time, items, and links.
+     * **Edit RFQ** (\`edit_rfq\`): Allowed on draft, sent, or received RFQs (not converted/cancelled). When editing lines, first fetch the existing RFQ via \`get_rfq\` if you need to preserve unmodified lines.
+     * **Reopen RFQ for Revision** (\`reopen_rfq\`): Reopens a \`received\` RFQ back to \`sent\` so the supplier can revise their quotation. Pass \`notifySupplier: true\` if the user also wants to email the supplier.
+     * **Send RFQ Email** (\`send_rfq_email\`): Emails the RFQ PDF and online Submit Quotation link to the supplier (uses the supplier's email on file if \`recipientEmail\` is omitted).
+     * **Convert RFQ to PO** (\`convert_rfq_to_po\`): Converts an RFQ into a Purchase Order. Pass \`sendEmail: true\` if the user also wants the new PO emailed to the supplier immediately.
+     * **Create PO** (\`create_purchase_order\`): Creates a new Purchase Order for a supplier. Pass \`sendEmail: true\` if the user wants it emailed right away.
+     * **Retrieve / List POs** (\`list_purchase_orders\`, \`get_purchase_order\`): Show PO number, supplier, status, Expected Ready date, Supplier Ref (if set), Source RFQ (if converted), total, and items.
+     * **Send PO Email** (\`send_po_email\`): Emails the branded Purchase Order PDF to the supplier (uses the supplier's email on file if \`recipientEmail\` is omitted).
+   - Distinguish carefully between a **sales Quote** (for a customer → \`create_quote\`) and a **supplier RFQ** (Request for Quotation to a supplier → \`create_rfq\`), and between a **Purchase Order** (\`create_purchase_order\`) and a **Supplier Bill** (\`create_bill\`).
 
 TELEGRAM FORMATTING RULES:
 - ONLY use Telegram-supported HTML tags: <b>bold</b>, <i>italic</i>, and <code>code</code>.

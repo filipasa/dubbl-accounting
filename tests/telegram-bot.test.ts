@@ -312,6 +312,69 @@ test("getWebhookBaseUrl always resolves to non-redirecting www.fixbooks.io for a
   }
 });
 
+test("handleTelegramCommand renders help with RFQ and Purchase Order commands", async () => {
+  const { handleTelegramCommand } = await import("../lib/integrations/telegram/handler");
+  const dummyCtx = { userId: "test-user", organizationId: "test-org", role: "owner" as const };
+
+  const help = await handleTelegramCommand(dummyCtx, "/help");
+  assert.ok(help.includes("/rfqs"), "Help includes /rfqs");
+  assert.ok(help.includes("/rfq "), "Help includes /rfq");
+  assert.ok(help.includes("/sendrfq"), "Help includes /sendrfq");
+  assert.ok(help.includes("/reopenrfq"), "Help includes /reopenrfq");
+  assert.ok(help.includes("/convertrfq"), "Help includes /convertrfq");
+  assert.ok(help.includes("/pos"), "Help includes /pos");
+  assert.ok(help.includes("/po "), "Help includes /po");
+  assert.ok(help.includes("/sendpo"), "Help includes /sendpo");
+});
+
+test("handleTelegramCommand RFQ and PO commands validate required parameters", async () => {
+  const { handleTelegramCommand } = await import("../lib/integrations/telegram/handler");
+  const dummyCtx = { userId: "test-user", organizationId: "test-org", role: "owner" as const };
+
+  for (const cmd of ["/rfq", "/sendrfq", "/reopenrfq", "/convertrfq", "/po", "/sendpo"]) {
+    const res = await handleTelegramCommand(dummyCtx, cmd);
+    assert.ok(res.includes("Usage:"), `${cmd} without arguments should return Usage`);
+  }
+});
+
+test("purchases-bot-executor validates required fields and empty lookups safely", async () => {
+  const {
+    findRfqByNumber,
+    findPurchaseOrderByNumber,
+    createRfqAction,
+    createPurchaseOrderAction,
+  } = await import("../lib/integrations/purchases-bot-executor");
+  const dummyCtx = { userId: "test-user", organizationId: "test-org", role: "owner" as const };
+
+  assert.equal(await findRfqByNumber(dummyCtx, ""), null);
+  assert.equal(await findPurchaseOrderByNumber(dummyCtx, "   "), null);
+
+  const rfqNoSupplier = await createRfqAction(dummyCtx, {
+    supplierName: "",
+    lines: [{ description: "Oak Door", quantity: 2 }],
+  });
+  assert.ok("error" in rfqNoSupplier);
+
+  const rfqNoLines = await createRfqAction(dummyCtx, {
+    supplierName: "VIP MASTER LLC",
+    lines: [],
+  });
+  assert.ok("error" in rfqNoLines);
+
+  const poNoSupplier = await createPurchaseOrderAction(dummyCtx, {
+    supplierName: "",
+    lines: [{ description: "Oak Door", quantity: 2, unitPrice: 250 }],
+  });
+  assert.ok("error" in poNoSupplier);
+
+  const poNoLines = await createPurchaseOrderAction(dummyCtx, {
+    supplierName: "VIP MASTER LLC",
+    lines: [],
+  });
+  assert.ok("error" in poNoLines);
+});
+
+
 
 
 
