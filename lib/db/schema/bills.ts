@@ -142,6 +142,17 @@ export const purchaseOrder = pgTable("purchase_order", {
   reference: text("reference"),
   supplierReference: text("supplier_reference"),
   notes: text("notes"),
+  attachments: jsonb("attachments").$type<
+    Array<{
+      id: string;
+      name: string;
+      key: string;
+      contentType: string;
+      size?: number;
+      uploadedAt?: string;
+      source?: "buyer" | "supplier" | "email";
+    }>
+  >(),
   subtotal: integer("subtotal").notNull().default(0),
   taxTotal: integer("tax_total").notNull().default(0),
   total: integer("total").notNull().default(0),

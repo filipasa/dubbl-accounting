@@ -59,6 +59,7 @@ export async function sendEmail(
     to: string;
     subject: string;
     html: string;
+    replyTo?: string;
     attachments?: { filename: string; content: Buffer }[];
   }
 ) {
@@ -69,7 +70,7 @@ export async function sendEmail(
 
   await transporter.sendMail({
     from,
-    replyTo: config.replyTo || undefined,
+    replyTo: options.replyTo || config.replyTo || undefined,
     to: options.to,
     subject: options.subject,
     html: options.html,

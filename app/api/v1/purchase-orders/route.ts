@@ -11,6 +11,7 @@ import { getNextNumber } from "@/lib/api/numbering";
 import { decimalToMinorUnits } from "@/lib/money";
 import { preloadTaxRates, calcTax } from "@/lib/api/tax-calculator";
 import { logAudit } from "@/lib/api/audit";
+import { sanitizePoAttachments } from "@/lib/purchases/po-attachments";
 import { z } from "zod";
 import { currencyCodeSchema } from "@/lib/currency/zod";
 
@@ -102,6 +103,7 @@ export async function GET(request: Request) {
 
     const enrichedPos = purchaseOrders.map((p) => ({
       ...p,
+      attachments: sanitizePoAttachments(p.attachments),
       sourceRfq: sourceRfqByPoId.get(p.id) ?? null,
     }));
 

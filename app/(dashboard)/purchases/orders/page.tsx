@@ -12,6 +12,7 @@ import {
   Package,
   Truck,
   Loader2,
+  Paperclip,
 } from "lucide-react";
 import { useCreateDrawer } from "@/components/dashboard/create-drawer";
 import { ShipmentBillDrawer } from "@/components/dashboard/shipment-bill-drawer";
@@ -40,6 +41,7 @@ interface PO {
   id: string;
   poNumber: string;
   supplierReference?: string | null;
+  attachments?: Array<{ id: string; name: string }>;
   issueDate: string;
   deliveryDate: string | null;
   status: string;
@@ -79,7 +81,18 @@ function buildColumns(): Column<PO>[] {
       className: "w-36",
       render: (r) => (
         <div className="flex flex-col">
-          <span className="font-mono text-sm">{r.poNumber}</span>
+          <span className="font-mono text-sm inline-flex items-center gap-1.5">
+            {r.poNumber}
+            {r.attachments && r.attachments.length > 0 && (
+              <span
+                className="inline-flex items-center gap-0.5 text-[11px] text-muted-foreground"
+                title={`${r.attachments.length} attached file${r.attachments.length === 1 ? "" : "s"}`}
+              >
+                <Paperclip className="size-3" />
+                {r.attachments.length}
+              </span>
+            )}
+          </span>
           {r.supplierReference && (
             <span
               className="text-[11px] font-mono text-muted-foreground truncate max-w-[160px]"

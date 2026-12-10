@@ -7,6 +7,7 @@ import {
   resolveSupplierPortalToken,
   logSupplierPortalActivity,
 } from "@/lib/portal/supplier-auth";
+import { sanitizePoAttachments } from "@/lib/purchases/po-attachments";
 
 export async function GET(
   request: Request,
@@ -63,6 +64,7 @@ export async function GET(
         status: p.status,
         reference: p.reference,
         supplierReference: p.supplierReference,
+        attachments: sanitizePoAttachments(p.attachments),
         sourceRfq: sourceRfqByPoId.get(p.id) ?? null,
         notes: p.notes,
         currencyCode: p.currencyCode || ctx.organization.defaultCurrency || "GBP",

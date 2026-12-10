@@ -12,6 +12,8 @@ import {
   Check,
   X,
   Plus,
+  Paperclip,
+  Upload,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -31,6 +33,14 @@ interface SupplierPo {
   status: string;
   reference: string | null;
   supplierReference: string | null;
+  attachments?: Array<{
+    id: string;
+    name: string;
+    contentType?: string;
+    size?: number;
+    uploadedAt?: string;
+    source?: "buyer" | "supplier" | "email";
+  }>;
   sourceRfq?: { id: string; rfqNumber: string } | null;
   notes: string | null;
   currencyCode: string;
@@ -86,6 +96,72 @@ export default function SupplierPortalPurchaseOrdersPage() {
   const [refDraft, setRefDraft] = useState("");
   const [savingRef, setSavingRef] = useState(false);
   const [refError, setRefError] = useState<string | null>(null);
+  const [uploadingPoId, setUploadingPoId] = useState<string | null>(null);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
+  const [attachmentErrorByPo, setAttachmentErrorByPo] = useState<Record<string, string>>({});
+
+  async function handleUploadPoAttachments(poId: string, files: FileList | null) {
+    if (!token || !files || files.length === 0) return;
+    setUploadingPoId(poId);
+    setAttachmentErrorByPo((prev) => ({ ...prev, [poId]: "" }));
+    try {
+      const formData = new FormData();
+      for (const file of Array.from(files)) {
+        formData.append("files", file);
+      }
+      const res = await fetch(
+        `/api/supplier-portal/${token}/purchase-orders/${poId}/attachments`,
+        {
+          method: "POST",
+          body: formData,
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to upload file");
+      }
+      setPos((prev) =>
+        prev.map((p) =>
+          p.id === poId ? { ...p, attachments: data.attachments || [] } : p
+        )
+      );
+    } catch (err) {
+      setAttachmentErrorByPo((prev) => ({
+        ...prev,
+        [poId]: err instanceof Error ? err.message : "Failed to upload file",
+      }));
+    } finally {
+      setUploadingPoId(null);
+    }
+  }
+
+  async function handleDeletePoAttachment(poId: string, fileId: string) {
+    if (!token) return;
+    setDeletingAttachmentId(fileId);
+    setAttachmentErrorByPo((prev) => ({ ...prev, [poId]: "" }));
+    try {
+      const res = await fetch(
+        `/api/supplier-portal/${token}/purchase-orders/${poId}/attachments?fileId=${encodeURIComponent(fileId)}`,
+        { method: "DELETE" }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to remove file");
+      }
+      setPos((prev) =>
+        prev.map((p) =>
+          p.id === poId ? { ...p, attachments: data.attachments || [] } : p
+        )
+      );
+    } catch (err) {
+      setAttachmentErrorByPo((prev) => ({
+        ...prev,
+        [poId]: err instanceof Error ? err.message : "Failed to remove file",
+      }));
+    } finally {
+      setDeletingAttachmentId(null);
+    }
+  }
 
   async function handleSaveSupplierRef(poId: string) {
     if (!token) return;
@@ -399,6 +475,85 @@ export default function SupplierPortalPurchaseOrdersPage() {
                       }
 
                       return null;
+                    })()}
+
+                    {/* Supplier Order PDF / Attachments */}
+                    {(() => {
+                      const canUpload = po.status === "sent" || po.status === "partial";
+                      const attachments = po.attachments || [];
+                      const isUploading = uploadingPoId === po.id;
+                      const attError = attachmentErrorByPo[po.id];
+                      if (!canUpload && attachments.length === 0) return null;
+
+                      return (
+                        <div className="pt-1 space-y-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            {attachments.map((att) => (
+                              <span
+                                key={att.id}
+                                className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50/70 px-2 py-0.5 text-[11px] font-medium text-emerald-800 max-w-[240px]"
+                              >
+                                <a
+                                  href={`/api/supplier-portal/${token}/purchase-orders/${po.id}/attachments?fileId=${encodeURIComponent(att.id)}`}
+                                  download={att.name}
+                                  title={`Download ${att.name}`}
+                                  className="inline-flex items-center gap-1 hover:underline truncate"
+                                >
+                                  <Paperclip className="size-3 shrink-0" />
+                                  <span className="truncate">{att.name}</span>
+                                </a>
+                                {canUpload && att.source === "supplier" && (
+                                  <button
+                                    type="button"
+                                    disabled={deletingAttachmentId === att.id}
+                                    onClick={() => handleDeletePoAttachment(po.id, att.id)}
+                                    title="Remove attachment"
+                                    className="ml-0.5 text-emerald-700/70 hover:text-red-600 disabled:opacity-50"
+                                  >
+                                    {deletingAttachmentId === att.id ? (
+                                      <Loader2 className="size-3 animate-spin" />
+                                    ) : (
+                                      <X className="size-3" />
+                                    )}
+                                  </button>
+                                )}
+                              </span>
+                            ))}
+                            {canUpload && (
+                              <label
+                                className={`inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 hover:text-emerald-800 cursor-pointer ${
+                                  isUploading ? "opacity-60 pointer-events-none" : ""
+                                }`}
+                              >
+                                {isUploading ? (
+                                  <Loader2 className="size-3 animate-spin" />
+                                ) : (
+                                  <Upload className="size-3" />
+                                )}
+                                {isUploading
+                                  ? "Uploading..."
+                                  : attachments.length > 0
+                                  ? "Add PDF"
+                                  : "Upload Order PDF"}
+                                <input
+                                  type="file"
+                                  multiple
+                                  accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv"
+                                  className="hidden"
+                                  disabled={isUploading}
+                                  onChange={(e) => {
+                                    handleUploadPoAttachments(po.id, e.target.files);
+                                    e.target.value = "";
+                                  }}
+                                />
+                              </label>
+                            )}
+                          </div>
+                          {attError && (
+                            <p className="text-[11px] text-red-600">{attError}</p>
+                          )}
+                        </div>
+                      );
                     })()}
                     <p className="text-xs text-gray-500">
                       Issued {formatDate(po.issueDate)}

@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { toast } from "sonner";
-import { ArrowLeft, Send, ShoppingCart, Pencil, Trash2, Plus, Package, PackageCheck, Download, Check, X } from "lucide-react";
+import { ArrowLeft, Send, ShoppingCart, Pencil, Trash2, Plus, Package, PackageCheck, Download, Check, X, Paperclip, Upload, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -40,6 +40,14 @@ interface PODetail {
   status: string;
   reference: string | null;
   supplierReference?: string | null;
+  attachments?: Array<{
+    id: string;
+    name: string;
+    contentType?: string;
+    size?: number;
+    uploadedAt?: string;
+    source?: "buyer" | "supplier" | "email";
+  }>;
   notes: string | null;
   subtotal: number;
   total: number;
@@ -352,6 +360,9 @@ export default function PODetailPage() {
   const [editingSupplierRef, setEditingSupplierRef] = useState(false);
   const [supplierRefDraft, setSupplierRefDraft] = useState("");
   const [savingSupplierRef, setSavingSupplierRef] = useState(false);
+  const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
+  const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<string | null>(null);
   const orgId = typeof window !== "undefined" ? localStorage.getItem("activeOrgId") : null;
 
   useEntityTitle(po?.poNumber);
@@ -414,6 +425,93 @@ export default function PODetailPage() {
       toast.error(err instanceof Error ? err.message : "Failed to save supplier reference");
     } finally {
       setSavingSupplierRef(false);
+    }
+  }
+
+  async function handleUploadAttachments(files: FileList | null) {
+    if (!orgId || !po || !files || files.length === 0) return;
+    setUploadingAttachments(true);
+    try {
+      const formData = new FormData();
+      for (const f of Array.from(files)) {
+        formData.append("files", f);
+      }
+      const res = await fetch(`/api/v1/purchase-orders/${id}/attachments`, {
+        method: "POST",
+        headers: { "x-organization-id": orgId },
+        body: formData,
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to upload attachment");
+      }
+      setPo((prev) => (prev ? { ...prev, attachments: data.attachments || [] } : prev));
+      toast.success(
+        files.length === 1 ? "Order PDF uploaded" : `${files.length} files uploaded`
+      );
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to upload attachment");
+    } finally {
+      setUploadingAttachments(false);
+    }
+  }
+
+  async function handleDownloadAttachment(fileId: string, filename: string) {
+    if (!orgId) return;
+    setDownloadingAttachmentId(fileId);
+    try {
+      const res = await fetch(
+        `/api/v1/purchase-orders/${id}/attachments?fileId=${encodeURIComponent(fileId)}`,
+        { headers: { "x-organization-id": orgId } }
+      );
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.error || "Failed to download attachment");
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to download attachment");
+    } finally {
+      setDownloadingAttachmentId(null);
+    }
+  }
+
+  async function handleDeleteAttachment(fileId: string, filename: string) {
+    if (!orgId) return;
+    const confirmed = await confirm({
+      title: `Remove "${filename}"?`,
+      description: "This attachment will be permanently deleted from this purchase order.",
+      confirmLabel: "Remove",
+      destructive: true,
+    });
+    if (!confirmed) return;
+    setDeletingAttachmentId(fileId);
+    try {
+      const res = await fetch(
+        `/api/v1/purchase-orders/${id}/attachments?fileId=${encodeURIComponent(fileId)}`,
+        {
+          method: "DELETE",
+          headers: { "x-organization-id": orgId },
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.error || "Failed to delete attachment");
+      }
+      setPo((prev) => (prev ? { ...prev, attachments: data.attachments || [] } : prev));
+      toast.success("Attachment removed");
+    } catch (err) {
+      toast.error(err instanceof Error ? err.message : "Failed to remove attachment");
+    } finally {
+      setDeletingAttachmentId(null);
     }
   }
 
@@ -708,6 +806,127 @@ export default function PODetailPage() {
             <p className="text-xs text-muted-foreground">Supplier</p>
             <p className="mt-1 text-xl font-bold truncate">{po.contact?.name || "-"}</p>
           </div>
+        </div>
+
+        {/* Supplier Order PDFs & Attachments */}
+        <div className="rounded-lg border bg-card p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-sm font-medium flex items-center gap-1.5">
+                <Paperclip className="size-4 text-muted-foreground" />
+                Supplier Order PDFs &amp; Attachments
+              </p>
+              <p className="text-xs text-muted-foreground">
+                Order confirmations uploaded by the supplier, attached via email reply, or uploaded manually.
+              </p>
+            </div>
+            {po.status !== "void" && (
+              <label className="cursor-pointer">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={uploadingAttachments}
+                  asChild
+                >
+                  <span>
+                    {uploadingAttachments ? (
+                      <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                    ) : (
+                      <Upload className="mr-1.5 size-3.5" />
+                    )}
+                    {uploadingAttachments ? "Uploading..." : "Upload Order PDF"}
+                  </span>
+                </Button>
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv"
+                  className="hidden"
+                  disabled={uploadingAttachments}
+                  onChange={(e) => {
+                    handleUploadAttachments(e.target.files);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
+
+          {po.attachments && po.attachments.length > 0 ? (
+            <div className="divide-y rounded-md border">
+              {po.attachments.map((att) => {
+                const sourceLabel =
+                  att.source === "email"
+                    ? "Via Email"
+                    : att.source === "supplier"
+                    ? "Supplier Portal"
+                    : "Uploaded";
+                const sizeKb =
+                  att.size && att.size > 0
+                    ? att.size >= 1024 * 1024
+                      ? `${(att.size / (1024 * 1024)).toFixed(1)} MB`
+                      : `${Math.max(1, Math.round(att.size / 1024))} KB`
+                    : null;
+
+                return (
+                  <div
+                    key={att.id}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 text-sm"
+                  >
+                    <div className="flex items-center gap-2 min-w-0 flex-1">
+                      <Paperclip className="size-3.5 shrink-0 text-muted-foreground" />
+                      <span className="font-medium truncate">{att.name}</span>
+                      <Badge variant="outline" className="text-[11px] shrink-0">
+                        {sourceLabel}
+                      </Badge>
+                      {sizeKb && (
+                        <span className="text-xs text-muted-foreground shrink-0">
+                          {sizeKb}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="h-7 text-xs"
+                        disabled={downloadingAttachmentId === att.id}
+                        onClick={() => handleDownloadAttachment(att.id, att.name)}
+                      >
+                        {downloadingAttachmentId === att.id ? (
+                          <Loader2 className="mr-1 size-3 animate-spin" />
+                        ) : (
+                          <Download className="mr-1 size-3" />
+                        )}
+                        Download
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-muted-foreground hover:text-red-600"
+                        disabled={deletingAttachmentId === att.id}
+                        onClick={() => handleDeleteAttachment(att.id, att.name)}
+                        title="Remove attachment"
+                      >
+                        {deletingAttachmentId === att.id ? (
+                          <Loader2 className="size-3.5 animate-spin" />
+                        ) : (
+                          <Trash2 className="size-3.5" />
+                        )}
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              No supplier order PDFs attached yet.
+            </p>
+          )}
         </div>
 
         {/* Line items */}

@@ -24,6 +24,7 @@ import { renderRfqPdf } from "@/lib/documents/rfq-document";
 import { renderInvoicePdf } from "@/lib/documents/pdf-renderer";
 import { sendDocumentEmail } from "@/lib/email/document-sender";
 import { renderDocumentEmailHtml } from "@/lib/email/render-document-email";
+import { getPoInboundReplyTo } from "@/lib/email/po-inbound";
 import { resolveTaxLabel } from "@/lib/tax/tax-label";
 import {
   resolveContact,
@@ -1389,7 +1390,7 @@ export async function sendPurchaseOrderEmailAction(
     attachPdf: Boolean(pdfBuffer),
     pdfBuffer,
     pdfFilename,
-    replyTo: org?.contactEmail || undefined,
+    replyTo: getPoInboundReplyTo(found.id, org?.contactEmail),
   });
 
   const nextStatus = found.status === "draft" ? "sent" : found.status;

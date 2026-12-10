@@ -55,6 +55,7 @@ export const authConfig: NextAuthConfig = {
         pathname.startsWith("/api/auth") ||
         pathname.startsWith("/api/health") ||
         pathname.startsWith("/api/stripe/webhook") ||
+        pathname.startsWith("/api/webhooks/inbound-email") ||
         pathname.startsWith("/api/v1/integrations/whatsapp/webhook") ||
         pathname.startsWith("/api/v1/integrations/telegram/webhook") ||
         pathname.startsWith("/api/currencies") ||

@@ -45,6 +45,7 @@ export async function sendDocumentEmail(options: SendDocumentEmailOptions): Prom
         to: options.recipientEmail,
         subject: options.subject,
         html: options.body,
+        replyTo: options.replyTo || undefined,
         attachments,
       });
     } else {

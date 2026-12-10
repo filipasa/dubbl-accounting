@@ -8,6 +8,7 @@ import { handleError, notFound } from "@/lib/api/response";
 import { logAudit, diffChanges } from "@/lib/api/audit";
 import { notDeleted, softDelete } from "@/lib/db/soft-delete";
 import { decimalToMinorUnits } from "@/lib/money";
+import { sanitizePoAttachments } from "@/lib/purchases/po-attachments";
 import { z } from "zod";
 
 const lineSchema = z.object({
@@ -64,6 +65,7 @@ export async function GET(
     return NextResponse.json({
       purchaseOrder: {
         ...found,
+        attachments: sanitizePoAttachments(found.attachments),
         sourceRfq: sourceRfq ?? null,
       },
     });

@@ -12,6 +12,7 @@ import { renderDocumentEmailHtml } from "@/lib/email/render-document-email";
 import { buildSenderSnapshot, buildRecipientSnapshot } from "@/lib/documents/snapshots";
 import { renderInvoicePdf } from "@/lib/documents/pdf-renderer";
 import { resolveTaxLabel } from "@/lib/tax/tax-label";
+import { getPoInboundReplyTo } from "@/lib/email/po-inbound";
 import { z } from "zod";
 
 const templatePropsSchema = z.object({
@@ -170,7 +171,7 @@ export async function POST(
         attachPdf: Boolean(pdfBuffer),
         pdfBuffer,
         pdfFilename,
-        replyTo: org?.contactEmail || undefined,
+        replyTo: getPoInboundReplyTo(found.id, org?.contactEmail),
       });
     }
 
