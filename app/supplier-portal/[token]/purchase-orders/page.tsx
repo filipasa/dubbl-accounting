@@ -24,6 +24,8 @@ import {
 } from "@/components/supplier-portal/portal-list-controls";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/date";
+import { SpecCheckBanner } from "@/components/purchases/spec-check-banner";
+import type { SpecCheckResult } from "@/lib/purchases/spec-verifier";
 
 interface SupplierPo {
   id: string;
@@ -41,6 +43,7 @@ interface SupplierPo {
     uploadedAt?: string;
     source?: "buyer" | "supplier" | "email";
   }>;
+  specCheck?: SpecCheckResult | null;
   sourceRfq?: { id: string; rfqNumber: string } | null;
   notes: string | null;
   currencyCode: string;
@@ -122,7 +125,14 @@ export default function SupplierPortalPurchaseOrdersPage() {
       }
       setPos((prev) =>
         prev.map((p) =>
-          p.id === poId ? { ...p, attachments: data.attachments || [] } : p
+          p.id === poId
+            ? {
+                ...p,
+                attachments: data.attachments || [],
+                specCheck:
+                  data.specCheck !== undefined ? data.specCheck : p.specCheck,
+              }
+            : p
         )
       );
     } catch (err) {
@@ -150,7 +160,14 @@ export default function SupplierPortalPurchaseOrdersPage() {
       }
       setPos((prev) =>
         prev.map((p) =>
-          p.id === poId ? { ...p, attachments: data.attachments || [] } : p
+          p.id === poId
+            ? {
+                ...p,
+                attachments: data.attachments || [],
+                specCheck:
+                  data.specCheck !== undefined ? data.specCheck : p.specCheck,
+              }
+            : p
         )
       );
     } catch (err) {
@@ -551,6 +568,16 @@ export default function SupplierPortalPurchaseOrdersPage() {
                           </div>
                           {attError && (
                             <p className="text-[11px] text-red-600">{attError}</p>
+                          )}
+                          {(po.specCheck || isUploading) && (
+                            <div className="pt-1 max-w-2xl">
+                              <SpecCheckBanner
+                                forceLight
+                                compact
+                                specCheck={po.specCheck}
+                                checking={isUploading}
+                              />
+                            </div>
                           )}
                         </div>
                       );

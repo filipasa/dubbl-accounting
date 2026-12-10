@@ -18,6 +18,10 @@ import { sendEmail } from "@/lib/email/smtp-client";
 import { uploadObject, getObjectBuffer } from "@/lib/s3";
 import { randomUUID } from "crypto";
 import { z } from "zod";
+import {
+  isSpecCheckableFile,
+  type SpecCheckResult,
+} from "@/lib/purchases/spec-verifier";
 
 export const maxDuration = 60;
 
@@ -131,6 +135,7 @@ export async function GET(
           contentType: a.contentType,
           size: a.size,
         })),
+        specCheck: rfq.specCheck ?? null,
         receivedAt: rfq.receivedAt,
         contact: rfq.contact,
         lines: rfq.lines.map((l) => ({
@@ -218,6 +223,7 @@ export async function POST(
     const uploadedFiles: File[] = [];
     let keepAttachmentIds: string[] | null = null;
     let preUploadedAttachments: RfqAttachmentRecord[] = [];
+    let submittedSpecCheck: SpecCheckResult | null | undefined = undefined;
 
     if (contentType.includes("multipart/form-data")) {
       const formData = await request.formData();
@@ -294,6 +300,39 @@ export async function POST(
             });
           }
         }
+      }
+
+      if (body.specCheck && typeof body.specCheck === "object") {
+        const sc = body.specCheck as Record<string, unknown>;
+        if (
+          sc.status === "passed" ||
+          sc.status === "warning" ||
+          sc.status === "error"
+        ) {
+          submittedSpecCheck = {
+            status: sc.status,
+            checkedAt:
+              typeof sc.checkedAt === "string"
+                ? sc.checkedAt
+                : new Date().toISOString(),
+            checkedFiles: Array.isArray(sc.checkedFiles)
+              ? sc.checkedFiles.map(String)
+              : [],
+            summary: typeof sc.summary === "string" ? sc.summary : "",
+            discrepancies: Array.isArray(sc.discrepancies)
+              ? (sc.discrepancies as SpecCheckResult["discrepancies"])
+              : [],
+            missingFromPdf: Array.isArray(sc.missingFromPdf)
+              ? (sc.missingFromPdf as SpecCheckResult["missingFromPdf"])
+              : [],
+            matchedHighlights: Array.isArray(sc.matchedHighlights)
+              ? sc.matchedHighlights.map(String)
+              : [],
+            acknowledgedBySupplier: Boolean(sc.acknowledgedBySupplier),
+          };
+        }
+      } else if (body.specCheck === null) {
+        submittedSpecCheck = null;
       }
     }
 
@@ -410,6 +449,15 @@ export async function POST(
     const taxTotal = itemsTaxTotal + deliveryTax;
     const total = subtotal + deliveryFeeMinor + taxTotal;
 
+    const hasCheckableAttachments = finalAttachments.some((a) =>
+      isSpecCheckableFile(a.name, a.contentType)
+    );
+    const nextSpecCheck = !hasCheckableAttachments
+      ? null
+      : submittedSpecCheck !== undefined
+      ? submittedSpecCheck
+      : rfq.specCheck ?? null;
+
     const [updated] = await db
       .update(requestForQuotation)
       .set({
@@ -428,6 +476,7 @@ export async function POST(
         attachmentKey,
         attachmentContentType,
         attachments: finalAttachments,
+        specCheck: nextSpecCheck,
         updatedAt: new Date(),
       })
       .where(eq(requestForQuotation.id, rfq.id))
@@ -621,6 +670,7 @@ export async function POST(
           contentType: a.contentType,
           size: a.size,
         })),
+        specCheck: updated.specCheck ?? null,
         receivedAt: updated.receivedAt,
       },
     });

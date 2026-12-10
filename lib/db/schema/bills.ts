@@ -153,6 +153,26 @@ export const purchaseOrder = pgTable("purchase_order", {
       source?: "buyer" | "supplier" | "email";
     }>
   >(),
+  specCheck: jsonb("spec_check").$type<{
+    status: "passed" | "warning" | "error";
+    checkedAt: string;
+    checkedFiles: string[];
+    summary: string;
+    discrepancies: Array<{
+      item: string;
+      field: string;
+      requested: string;
+      foundInPdf: string;
+      severity: "high" | "medium";
+    }>;
+    missingFromPdf: Array<{
+      item: string;
+      field: string;
+      requested: string;
+    }>;
+    matchedHighlights: string[];
+    acknowledgedBySupplier?: boolean;
+  } | null>(),
   subtotal: integer("subtotal").notNull().default(0),
   taxTotal: integer("tax_total").notNull().default(0),
   total: integer("total").notNull().default(0),
@@ -296,6 +316,26 @@ export const requestForQuotation = pgTable("request_for_quotation", {
       size?: number;
     }>
   >(),
+  specCheck: jsonb("spec_check").$type<{
+    status: "passed" | "warning" | "error";
+    checkedAt: string;
+    checkedFiles: string[];
+    summary: string;
+    discrepancies: Array<{
+      item: string;
+      field: string;
+      requested: string;
+      foundInPdf: string;
+      severity: "high" | "medium";
+    }>;
+    missingFromPdf: Array<{
+      item: string;
+      field: string;
+      requested: string;
+    }>;
+    matchedHighlights: string[];
+    acknowledgedBySupplier?: boolean;
+  } | null>(),
   sentAt: timestamp("sent_at", { mode: "date" }),
   receivedAt: timestamp("received_at", { mode: "date" }),
   convertedPoId: uuid("converted_po_id").references(() => purchaseOrder.id),

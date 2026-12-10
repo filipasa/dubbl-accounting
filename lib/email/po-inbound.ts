@@ -14,6 +14,10 @@ import {
   validatePoAttachment,
   type PoAttachment,
 } from "@/lib/purchases/po-attachments";
+import {
+  runAndSavePoSpecCheck,
+  type SpecCheckResult,
+} from "@/lib/purchases/spec-verifier";
 import { getPublicAppUrl } from "@/lib/public-url";
 
 const UUID_PATTERN =
@@ -159,6 +163,7 @@ export interface InboundProcessResult {
   organizationId?: string;
   addedAttachments: Array<{ id: string; name: string; size?: number }>;
   skippedCount: number;
+  specCheck?: SpecCheckResult | null;
   forwardedTo?: string | null;
   reason?: string;
 }
@@ -396,6 +401,7 @@ export async function processInboundPoEmail(
     newAttachments.push(stored);
   }
 
+  let specCheck: SpecCheckResult | null = null;
   if (newAttachments.length > 0) {
     await db
       .update(purchaseOrder)
@@ -404,6 +410,12 @@ export async function processInboundPoEmail(
         updatedAt: new Date(),
       })
       .where(eq(purchaseOrder.id, po.id));
+
+    try {
+      specCheck = await runAndSavePoSpecCheck(po.id, po.organizationId);
+    } catch (specErr) {
+      console.error("[Inbound PO Email] Spec verification failed:", specErr);
+    }
   }
 
   // Forward a copy of the reply to the organization's inbox so the buyer never misses a supplier message
@@ -424,6 +436,23 @@ export async function processInboundPoEmail(
           ? `<p style="margin:6px 0 0;font-size:13px;color:#065f46;"><strong>Automatically attached to ${escapeHtml(po.poNumber)}:</strong> ${newAttachments.map((a) => escapeHtml(a.name)).join(", ")}</p>`
           : `<p style="margin:6px 0 0;font-size:13px;color:#475569;">No new PDF/document attachments were found on this email.</p>`;
 
+      const specBannerHtml =
+        specCheck?.status === "warning"
+          ? `<div style="margin:10px 0 0;padding:10px 12px;border-radius:6px;background:#fffbeb;border:1px solid #fcd34d;color:#78350f;font-size:12px;">
+              <strong>⚠️ Specification Warning (${specCheck.discrepancies.length} ${specCheck.discrepancies.length === 1 ? "discrepancy" : "discrepancies"}):</strong>
+              <ul style="margin:6px 0 0;padding-left:18px;">
+                ${specCheck.discrepancies
+                  .map(
+                    (d) =>
+                      `<li><strong>${escapeHtml(d.item)} — ${escapeHtml(d.field)}:</strong> Requested <em>${escapeHtml(d.requested)}</em>, Found in PDF: <span style="color:#b91c1c;"><strong>${escapeHtml(d.foundInPdf)}</strong></span></li>`
+                  )
+                  .join("")}
+              </ul>
+            </div>`
+          : specCheck?.status === "passed"
+          ? `<p style="margin:6px 0 0;font-size:12px;color:#065f46;">✅ <strong>Specification check passed:</strong> ${escapeHtml(specCheck.summary)}</p>`
+          : "";
+
       const bodyHtml = input.html
         ? input.html
         : `<pre style="white-space:pre-wrap;font-family:sans-serif;font-size:14px;color:#111827;">${escapeHtml(input.text || "(No email body)")}</pre>`;
@@ -437,6 +466,7 @@ export async function processInboundPoEmail(
               <a href="${poUrl}" style="color:#059669;text-decoration:underline;">Open in Fixbooks</a>
             </p>
             ${attachedSummary}
+            ${specBannerHtml}
             <p style="margin:6px 0 0;font-size:12px;color:#475569;">From: ${escapeHtml(input.from)}</p>
           </div>
           <div>${bodyHtml}</div>
@@ -481,6 +511,7 @@ export async function processInboundPoEmail(
       size: a.size,
     })),
     skippedCount,
+    specCheck,
     forwardedTo,
   };
 }

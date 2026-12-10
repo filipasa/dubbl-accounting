@@ -29,6 +29,8 @@ import { formatDate } from "@/lib/date";
 import { SendDocumentDialog } from "@/components/dashboard/send-document-dialog";
 import { RecordDeliveryDrawer } from "@/components/dashboard/record-delivery-drawer";
 import { EmailHistory } from "@/components/dashboard/email-history";
+import { SpecCheckBanner } from "@/components/purchases/spec-check-banner";
+import type { SpecCheckResult } from "@/lib/purchases/spec-verifier";
 import Link from "next/link";
 
 interface PODetail {
@@ -48,6 +50,7 @@ interface PODetail {
     uploadedAt?: string;
     source?: "buyer" | "supplier" | "email";
   }>;
+  specCheck?: SpecCheckResult | null;
   notes: string | null;
   subtotal: number;
   total: number;
@@ -361,6 +364,7 @@ export default function PODetailPage() {
   const [supplierRefDraft, setSupplierRefDraft] = useState("");
   const [savingSupplierRef, setSavingSupplierRef] = useState(false);
   const [uploadingAttachments, setUploadingAttachments] = useState(false);
+  const [verifyingSpec, setVerifyingSpec] = useState(false);
   const [deletingAttachmentId, setDeletingAttachmentId] = useState<string | null>(null);
   const [downloadingAttachmentId, setDownloadingAttachmentId] = useState<string | null>(null);
   const orgId = typeof window !== "undefined" ? localStorage.getItem("activeOrgId") : null;
@@ -445,10 +449,25 @@ export default function PODetailPage() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to upload attachment");
       }
-      setPo((prev) => (prev ? { ...prev, attachments: data.attachments || [] } : prev));
-      toast.success(
-        files.length === 1 ? "Order PDF uploaded" : `${files.length} files uploaded`
+      setPo((prev) =>
+        prev
+          ? {
+              ...prev,
+              attachments: data.attachments || [],
+              specCheck:
+                data.specCheck !== undefined ? data.specCheck : prev.specCheck,
+            }
+          : prev
       );
+      if (data.specCheck?.status === "warning") {
+        toast.warning(
+          `Uploaded — ${data.specCheck.discrepancies?.length || 1} spec discrepancy flagged`
+        );
+      } else {
+        toast.success(
+          files.length === 1 ? "Order PDF uploaded" : `${files.length} files uploaded`
+        );
+      }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to upload attachment");
     } finally {
@@ -506,12 +525,49 @@ export default function PODetailPage() {
       if (!res.ok) {
         throw new Error(data.error || "Failed to delete attachment");
       }
-      setPo((prev) => (prev ? { ...prev, attachments: data.attachments || [] } : prev));
+      setPo((prev) =>
+        prev
+          ? {
+              ...prev,
+              attachments: data.attachments || [],
+              specCheck:
+                data.specCheck !== undefined ? data.specCheck : prev.specCheck,
+            }
+          : prev
+      );
       toast.success("Attachment removed");
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Failed to remove attachment");
     } finally {
       setDeletingAttachmentId(null);
+    }
+  }
+
+  async function handleVerifySpec() {
+    if (!orgId) return;
+    setVerifyingSpec(true);
+    try {
+      const res = await fetch(`/api/v1/purchase-orders/${id}/verify-spec`, {
+        method: "POST",
+        headers: { "x-organization-id": orgId },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Could not verify PDF specification");
+        return;
+      }
+      setPo((prev) => (prev ? { ...prev, specCheck: data.specCheck ?? null } : prev));
+      if (data.specCheck?.status === "passed") {
+        toast.success("Order PDF matches PO specification");
+      } else if (data.specCheck?.status === "warning") {
+        toast.warning(
+          `Found ${data.specCheck.discrepancies?.length || 1} specification discrepancy`
+        );
+      }
+    } catch {
+      toast.error("Failed to run specification check");
+    } finally {
+      setVerifyingSpec(false);
     }
   }
 
@@ -821,35 +877,47 @@ export default function PODetailPage() {
               </p>
             </div>
             {po.status !== "void" && (
-              <label className="cursor-pointer">
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={uploadingAttachments}
-                  asChild
-                >
-                  <span>
-                    {uploadingAttachments ? (
-                      <Loader2 className="mr-1.5 size-3.5 animate-spin" />
-                    ) : (
-                      <Upload className="mr-1.5 size-3.5" />
-                    )}
-                    {uploadingAttachments ? "Uploading..." : "Upload Order PDF"}
-                  </span>
-                </Button>
-                <input
-                  type="file"
-                  multiple
-                  accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv"
-                  className="hidden"
-                  disabled={uploadingAttachments}
-                  onChange={(e) => {
-                    handleUploadAttachments(e.target.files);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
+              <div className="flex items-center gap-2">
+                {po.attachments && po.attachments.length > 0 && !po.specCheck && !verifyingSpec && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={handleVerifySpec}
+                  >
+                    Verify PDF Spec
+                  </Button>
+                )}
+                <label className="cursor-pointer">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={uploadingAttachments}
+                    asChild
+                  >
+                    <span>
+                      {uploadingAttachments ? (
+                        <Loader2 className="mr-1.5 size-3.5 animate-spin" />
+                      ) : (
+                        <Upload className="mr-1.5 size-3.5" />
+                      )}
+                      {uploadingAttachments ? "Uploading..." : "Upload Order PDF"}
+                    </span>
+                  </Button>
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.png,.jpg,.jpeg,.webp,.xlsx,.xls,.docx,.doc,.csv"
+                    className="hidden"
+                    disabled={uploadingAttachments}
+                    onChange={(e) => {
+                      handleUploadAttachments(e.target.files);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              </div>
             )}
           </div>
 
@@ -926,6 +994,18 @@ export default function PODetailPage() {
             <p className="text-xs text-muted-foreground">
               No supplier order PDFs attached yet.
             </p>
+          )}
+
+          {(po.specCheck || uploadingAttachments || verifyingSpec) && (
+            <SpecCheckBanner
+              specCheck={po.specCheck}
+              checking={uploadingAttachments || verifyingSpec}
+              onRecheck={
+                po.attachments && po.attachments.length > 0
+                  ? handleVerifySpec
+                  : undefined
+              }
+            />
           )}
         </div>
 

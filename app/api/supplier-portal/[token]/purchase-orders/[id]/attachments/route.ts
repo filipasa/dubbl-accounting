@@ -15,6 +15,7 @@ import {
   buildPoAttachmentDownloadResponse,
   type PoAttachment,
 } from "@/lib/purchases/po-attachments";
+import { runAndSavePoSpecCheck } from "@/lib/purchases/spec-verifier";
 
 export const maxDuration = 60;
 
@@ -169,9 +170,12 @@ export async function POST(
       request
     );
 
+    const specCheck = await runAndSavePoSpecCheck(found.id, ctx.organizationId);
+
     return NextResponse.json({
       attachments: sanitizePoAttachments(nextAttachments),
       uploaded: sanitizePoAttachments(uploaded),
+      specCheck,
     });
   } catch (err) {
     console.error("[Supplier Portal PO Attachment POST] Error:", err);
@@ -252,8 +256,11 @@ export async function DELETE(
       request
     );
 
+    const specCheck = await runAndSavePoSpecCheck(found.id, ctx.organizationId);
+
     return NextResponse.json({
       attachments: sanitizePoAttachments(nextAttachments),
+      specCheck,
     });
   } catch (err) {
     console.error("[Supplier Portal PO Attachment DELETE] Error:", err);

@@ -37,6 +37,8 @@ import { BrandLoader } from "@/components/dashboard/brand-loader";
 import { ContentReveal } from "@/components/ui/content-reveal";
 import { SendDocumentDialog } from "@/components/dashboard/send-document-dialog";
 import { EmailHistory } from "@/components/dashboard/email-history";
+import { SpecCheckBanner } from "@/components/purchases/spec-check-banner";
+import type { SpecCheckResult } from "@/lib/purchases/spec-verifier";
 import { useConfirm } from "@/lib/hooks/use-confirm";
 import { useDocumentTitle } from "@/lib/hooks/use-document-title";
 import { useEntityTitle } from "@/lib/hooks/use-entity-title";
@@ -65,6 +67,7 @@ interface RfqDetail {
   supplierNotes?: string | null;
   attachmentName?: string | null;
   attachments?: Array<{ id: string; name: string; contentType?: string; size?: number }> | null;
+  specCheck?: SpecCheckResult | null;
   receivedAt?: string | null;
   convertedPoId: string | null;
   convertedPo?: { id: string; poNumber: string; status: string } | null;
@@ -330,6 +333,7 @@ export default function RfqDetailPage() {
   const [editOpen, setEditOpen] = useState(false);
   const [sendDialogOpen, setSendDialogOpen] = useState(false);
   const [downloadingPdf, setDownloadingPdf] = useState(false);
+  const [verifyingSpec, setVerifyingSpec] = useState(false);
   const [emailHistoryKey, setEmailHistoryKey] = useState(0);
 
   useDocumentTitle("Purchases · RFQ Details");
@@ -383,6 +387,34 @@ export default function RfqDetailPage() {
       toast.error("Failed to download PDF");
     } finally {
       setDownloadingPdf(false);
+    }
+  }
+
+  async function handleVerifySpec() {
+    if (!orgId) return;
+    setVerifyingSpec(true);
+    try {
+      const res = await fetch(`/api/v1/rfqs/${id}/verify-spec`, {
+        method: "POST",
+        headers: { "x-organization-id": orgId },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(data.error || "Could not verify PDF specification");
+        return;
+      }
+      setRfq((prev) => (prev ? { ...prev, specCheck: data.specCheck ?? null } : prev));
+      if (data.specCheck?.status === "passed") {
+        toast.success("PDF specification check passed");
+      } else if (data.specCheck?.status === "warning") {
+        toast.warning(
+          `Found ${data.specCheck.discrepancies?.length || 1} specification discrepancy`
+        );
+      }
+    } catch {
+      toast.error("Failed to run specification check");
+    } finally {
+      setVerifyingSpec(false);
     }
   }
 
@@ -903,7 +935,26 @@ export default function RfqDetailPage() {
                       {att.name}
                     </Button>
                   ))}
+                  {!rfq.specCheck && !verifyingSpec && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleVerifySpec}
+                    >
+                      Verify PDF Spec
+                    </Button>
+                  )}
                 </div>
+                {(rfq.specCheck || verifyingSpec) && (
+                  <div className="mt-3">
+                    <SpecCheckBanner
+                      specCheck={rfq.specCheck}
+                      checking={verifyingSpec}
+                      onRecheck={handleVerifySpec}
+                    />
+                  </div>
+                )}
               </div>
             )}
           </div>

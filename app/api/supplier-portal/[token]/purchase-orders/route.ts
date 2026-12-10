@@ -65,6 +65,7 @@ export async function GET(
         reference: p.reference,
         supplierReference: p.supplierReference,
         attachments: sanitizePoAttachments(p.attachments),
+        specCheck: p.specCheck ?? null,
         sourceRfq: sourceRfqByPoId.get(p.id) ?? null,
         notes: p.notes,
         currencyCode: p.currencyCode || ctx.organization.defaultCurrency || "GBP",

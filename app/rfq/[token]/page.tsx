@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import { useParams } from "next/navigation";
 import {
   CheckCircle2,
@@ -19,6 +19,8 @@ import { Badge } from "@/components/ui/badge";
 import { formatMoney } from "@/lib/money";
 import { formatDate } from "@/lib/date";
 import { getCurrencySymbol } from "@/lib/currency/iso4217";
+import { SpecCheckBanner } from "@/components/purchases/spec-check-banner";
+import type { SpecCheckResult } from "@/lib/purchases/spec-verifier";
 
 interface PublicRfqLine {
   id: string;
@@ -50,6 +52,7 @@ interface PublicRfqData {
     supplierNotes: string | null;
     attachmentName: string | null;
     attachments?: Array<{ id: string; name: string; contentType?: string; size?: number }>;
+    specCheck?: SpecCheckResult | null;
     receivedAt: string | null;
     contact: { id: string; name: string; email: string | null } | null;
     lines: PublicRfqLine[];
@@ -82,8 +85,13 @@ export default function PublicRfqResponsePage() {
   const [supplierNotes, setSupplierNotes] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [keptAttachments, setKeptAttachments] = useState<
-    Array<{ id: string; name: string; size?: number }>
+    Array<{ id: string; name: string; contentType?: string; size?: number }>
   >([]);
+  const [specCheck, setSpecCheck] = useState<SpecCheckResult | null>(null);
+  const [checkingSpec, setCheckingSpec] = useState(false);
+  const [specAcknowledged, setSpecAcknowledged] = useState(false);
+  const [attachmentsDirty, setAttachmentsDirty] = useState(false);
+  const specAbortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
     if (!token) return;
@@ -112,6 +120,9 @@ export default function PublicRfqResponsePage() {
         } else {
           setKeptAttachments([]);
         }
+        setSpecCheck(res.rfq.specCheck ?? null);
+        setSpecAcknowledged(Boolean(res.rfq.specCheck?.acknowledgedBySupplier));
+        setAttachmentsDirty(false);
 
         const initialPrices: Record<string, string> = {};
         for (const l of res.rfq.lines) {
@@ -155,10 +166,140 @@ export default function PublicRfqResponsePage() {
     };
   }, [data, unitPrices, deliveryFee, taxRatePercent]);
 
+  const isCheckable = (name: string, contentType?: string) => {
+    const mime = (contentType || "").toLowerCase();
+    if (
+      mime === "application/pdf" ||
+      mime === "image/png" ||
+      mime === "image/jpeg" ||
+      mime === "image/webp"
+    ) {
+      return true;
+    }
+    return /\.(pdf|png|jpe?g|webp)$/i.test(name);
+  };
+
+  const runSpecCheck = useCallback(
+    async (
+      currentFiles: File[],
+      currentKept: Array<{ id: string; name: string; contentType?: string; size?: number }>
+    ) => {
+      if (!token) return;
+      const checkableNew = currentFiles.filter((f) => isCheckable(f.name, f.type));
+      const checkableKept = currentKept.filter((a) =>
+        isCheckable(a.name, a.contentType)
+      );
+
+      if (checkableNew.length === 0 && checkableKept.length === 0) {
+        specAbortRef.current?.abort();
+        setSpecCheck(null);
+        setSpecAcknowledged(false);
+        setCheckingSpec(false);
+        return;
+      }
+
+      // Respect Vercel's 4.5 MB single-request limit for direct verify-pdf calls
+      const MAX_VERIFY_BODY = 4 * 1024 * 1024;
+      let totalBytes = 0;
+      const filesToSend: File[] = [];
+      for (const f of checkableNew) {
+        if (totalBytes + f.size <= MAX_VERIFY_BODY) {
+          filesToSend.push(f);
+          totalBytes += f.size;
+        }
+      }
+
+      if (filesToSend.length === 0 && checkableKept.length === 0) {
+        setSpecCheck({
+          status: "error",
+          checkedAt: new Date().toISOString(),
+          checkedFiles: checkableNew.map((f) => f.name),
+          summary:
+            "Attached PDF exceeds 4 MB for instant preview verification — please review specifications manually before submitting.",
+          discrepancies: [],
+          missingFromPdf: [],
+          matchedHighlights: [],
+        });
+        setCheckingSpec(false);
+        return;
+      }
+
+      specAbortRef.current?.abort();
+      const controller = new AbortController();
+      specAbortRef.current = controller;
+
+      setCheckingSpec(true);
+      setSpecAcknowledged(false);
+      try {
+        const fd = new FormData();
+        if (checkableKept.length > 0) {
+          fd.append(
+            "keepAttachmentIds",
+            JSON.stringify(checkableKept.map((a) => a.id))
+          );
+        }
+        for (const f of filesToSend) {
+          fd.append("files", f);
+        }
+        const res = await fetch(`/api/rfq/${token}/verify-pdf`, {
+          method: "POST",
+          body: fd,
+          signal: controller.signal,
+        });
+        if (controller.signal.aborted) return;
+        const json = await res.json().catch(() => ({}));
+        setSpecCheck(json.specCheck ?? null);
+      } catch (err) {
+        if ((err as Error)?.name === "AbortError") return;
+        setSpecCheck({
+          status: "error",
+          checkedAt: new Date().toISOString(),
+          checkedFiles: filesToSend.map((f) => f.name),
+          summary:
+            "Automatic specification check was temporarily unavailable. You can still submit your quotation.",
+          discrepancies: [],
+          missingFromPdf: [],
+          matchedHighlights: [],
+        });
+      } finally {
+        if (!controller.signal.aborted) {
+          setCheckingSpec(false);
+        }
+      }
+    },
+    [token]
+  );
+
+  useEffect(() => {
+    if (!attachmentsDirty || !data) return;
+    if (
+      data.rfq.status === "received" ||
+      data.rfq.status === "converted" ||
+      data.rfq.status === "cancelled"
+    ) {
+      return;
+    }
+    const timer = setTimeout(() => {
+      runSpecCheck(files, keptAttachments);
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [attachmentsDirty, files, keptAttachments, data, runSpecCheck]);
+
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!data) return;
     setSubmitError(null);
+
+    if (checkingSpec) {
+      setSubmitError("Please wait a moment while we finish checking your attached PDF against the RFQ specifications.");
+      return;
+    }
+    if (specCheck?.status === "warning" && !specAcknowledged) {
+      setSubmitError(
+        "Please review the specification discrepancy warning(s) above and tick the confirmation box before submitting."
+      );
+      return;
+    }
 
     const hasAnyPrice = data.rfq.lines.some(
       (l) => (parseFloat(unitPrices[l.id] || "0") || 0) > 0
@@ -271,6 +412,13 @@ export default function PublicRfqResponsePage() {
           supplierNotes: supplierNotes.trim() || null,
           keepAttachmentIds: keptAttachments.map((a) => a.id),
           uploadedAttachments,
+          specCheck: specCheck
+            ? {
+                ...specCheck,
+                acknowledgedBySupplier:
+                  specCheck.status === "warning" ? specAcknowledged : false,
+              }
+            : null,
         }),
       });
 
@@ -824,11 +972,12 @@ export default function PublicRfqResponsePage() {
                             variant="ghost"
                             size="icon"
                             className="size-7 text-gray-500 hover:bg-gray-200 hover:text-red-600"
-                            onClick={() =>
+                            onClick={() => {
+                              setAttachmentsDirty(true);
                               setKeptAttachments((prev) =>
                                 prev.filter((item) => item.id !== att.id)
-                              )
-                            }
+                              );
+                            }}
                           >
                             <X className="size-4" />
                           </Button>
@@ -856,9 +1005,10 @@ export default function PublicRfqResponsePage() {
                             variant="ghost"
                             size="icon"
                             className="size-7 text-gray-500 hover:bg-emerald-100 hover:text-red-600"
-                            onClick={() =>
-                              setFiles((prev) => prev.filter((_, i) => i !== idx))
-                            }
+                            onClick={() => {
+                              setAttachmentsDirty(true);
+                              setFiles((prev) => prev.filter((_, i) => i !== idx));
+                            }}
                           >
                             <X className="size-4" />
                           </Button>
@@ -885,6 +1035,7 @@ export default function PublicRfqResponsePage() {
                       onChange={(e) => {
                         const selected = Array.from(e.target.files || []);
                         if (selected.length === 0) return;
+                        setAttachmentsDirty(true);
                         setFiles((prev) => {
                           const existingKeys = new Set(
                             prev.map((p) => `${p.name}:${p.size}`)
@@ -904,6 +1055,20 @@ export default function PublicRfqResponsePage() {
                     />
                   </label>
                 )}
+
+                <SpecCheckBanner
+                  forceLight
+                  specCheck={specCheck}
+                  checking={checkingSpec}
+                  requireAcknowledge={specCheck?.status === "warning" && !isClosed}
+                  acknowledged={specAcknowledged}
+                  onAcknowledgeChange={setSpecAcknowledged}
+                  onRecheck={
+                    !isClosed && (files.length > 0 || keptAttachments.length > 0)
+                      ? () => runSpecCheck(files, keptAttachments)
+                      : undefined
+                  }
+                />
               </div>
 
               {/* Totals Summary */}
