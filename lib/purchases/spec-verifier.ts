@@ -244,9 +244,12 @@ export async function verifySpecAgainstDocuments(params: {
   lines: SpecRequestedLine[];
   documents: SpecDocumentInput[];
 }): Promise<SpecCheckResult> {
-  const checkedFiles = params.documents.map((d) => d.name);
+  const checkableDocs = params.documents.filter((d) =>
+    isSpecCheckableFile(d.name, d.contentType)
+  );
+  const checkedFiles = checkableDocs.map((d) => d.name);
 
-  if (params.documents.length === 0) {
+  if (checkableDocs.length === 0) {
     return {
       status: "error",
       checkedAt: new Date().toISOString(),
@@ -260,6 +263,8 @@ export async function verifySpecAgainstDocuments(params: {
 
   const apiKey =
     process.env.GEMINI_API_KEY ||
+    process.env.GOOGLE_API_KEY ||
+    process.env.GOOGLE_GENAI_API_KEY ||
     process.env.GOOGLE_AI_API_KEY ||
     process.env.GOOGLE_GENERATIVE_AI_API_KEY ||
     "";
@@ -285,7 +290,7 @@ export async function verifySpecAgainstDocuments(params: {
   });
 
   const parts: Array<Record<string, unknown>> = [{ text: prompt }];
-  for (const doc of params.documents) {
+  for (const doc of checkableDocs) {
     parts.push({
       inline_data: {
         mime_type: resolveInlineMimeType(doc.name, doc.contentType),
@@ -294,43 +299,58 @@ export async function verifySpecAgainstDocuments(params: {
     });
   }
 
-  const candidateModels = ["gemini-2.5-flash", "gemini-flash-latest"];
+  const candidateModels = [
+    "gemini-3.5-flash",
+    "gemini-2.5-flash",
+    "gemini-3.5-flash-lite",
+    "gemini-flash-latest",
+  ];
   let lastError: unknown = null;
 
   for (const model of candidateModels) {
-    try {
-      const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ role: "user", parts }],
-          generationConfig: {
-            temperature: 0.1,
-            responseMimeType: "application/json",
-          },
-        }),
-      });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      try {
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
+        const res = await fetch(url, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts }],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: "application/json",
+            },
+          }),
+        });
 
-      if (!res.ok) {
-        const errText = await res.text().catch(() => "");
-        throw new Error(`Gemini ${res.status}: ${errText.slice(0, 300)}`);
+        if (!res.ok) {
+          const errText = await res.text().catch(() => "");
+          const isTransient = res.status === 429 || res.status === 503 || res.status === 500;
+          if (isTransient && attempt === 0) {
+            await new Promise((r) => setTimeout(r, 800));
+            continue;
+          }
+          throw new Error(`Gemini ${res.status}: ${errText.slice(0, 300)}`);
+        }
+
+        const data = await res.json();
+        const rawParts: Array<{ text?: string; thought?: boolean }> =
+          data?.candidates?.[0]?.content?.parts || [];
+        const answerParts = rawParts.filter((p) => !p.thought && typeof p.text === "string");
+        const text = (answerParts.length > 0 ? answerParts : rawParts)
+          .map((p) => p.text || "")
+          .join("\n");
+
+        if (!text.trim()) {
+          throw new Error("Empty response from Gemini");
+        }
+
+        return parseSpecCheckJson(text, checkedFiles);
+      } catch (err) {
+        console.warn(`[Spec Verifier] Model ${model} (attempt ${attempt + 1}) failed:`, err);
+        lastError = err;
+        break;
       }
-
-      const data = await res.json();
-      const text =
-        data?.candidates?.[0]?.content?.parts
-          ?.map((p: { text?: string }) => p.text || "")
-          .join("\n") || "";
-
-      if (!text.trim()) {
-        throw new Error("Empty response from Gemini");
-      }
-
-      return parseSpecCheckJson(text, checkedFiles);
-    } catch (err) {
-      console.warn(`[Spec Verifier] Model ${model} failed:`, err);
-      lastError = err;
     }
   }
 
