@@ -112,10 +112,11 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: "Missing email_id" }, { status: 400 });
       }
 
-      const apiKey = process.env.RESEND_API_KEY;
+      const apiKey =
+        process.env.RESEND_RECEIVING_API_KEY || process.env.RESEND_API_KEY;
       if (!apiKey) {
         return NextResponse.json(
-          { error: "RESEND_API_KEY is required to fetch received emails" },
+          { error: "RESEND_API_KEY (with Full Access) is required to fetch received emails" },
           { status: 500 }
         );
       }
@@ -126,6 +127,14 @@ export async function POST(request: Request) {
 
       if (emailError) {
         console.error("[Inbound Email Webhook] Failed to fetch Resend email:", emailError);
+        return NextResponse.json(
+          {
+            error:
+              "Failed to fetch received email from Resend. Ensure RESEND_API_KEY (or RESEND_RECEIVING_API_KEY) has Full Access permissions.",
+            resendError: emailError,
+          },
+          { status: 502 }
+        );
       }
 
       const downloadedAttachments: InboundAttachmentInput[] = [];
@@ -134,6 +143,14 @@ export async function POST(request: Request) {
 
       if (attError) {
         console.error("[Inbound Email Webhook] Failed to list Resend attachments:", attError);
+        return NextResponse.json(
+          {
+            error:
+              "Failed to list attachments from Resend. Ensure RESEND_API_KEY (or RESEND_RECEIVING_API_KEY) has Full Access permissions.",
+            resendError: attError,
+          },
+          { status: 502 }
+        );
       } else if (attList?.data && Array.isArray(attList.data)) {
         for (const att of attList.data) {
           if (!att.download_url) continue;
